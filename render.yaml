@@ -1,18 +1,118 @@
+# Render Infrastructure-as-Code
+# https://render.com/docs/blueprint-spec
+
 services:
+  # ============================================
+  # Backend API Web Service
+  # ============================================
   - type: web
-    name: ai-teaching-workspace-api
-    env: node
+    name: teaching-workspace-api
+    runtime: node
     plan: starter
-    buildCommand: npm install && npm run build --workspace=shared && npm run build --workspace=backend
-    startCommand: npm run start --workspace=backend
+    region: oregon
+    branch: main
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
-      - key: TEMP_BYPASS_AUTH
-        value: "false"
-      - key: ALLOW_CLOUD_SANDBOX_FALLBACK
-        value: "true"
-      - key: EXECUTION_PROVIDER
-        value: "auto"
       - key: PORT
-        value: "4000"
+        value: 10000
+      - key: FRONTEND_URL
+        sync: false
+      - key: BACKEND_PUBLIC_URL
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: WHISPER_API_URL
+        value: https://api.openai.com/v1/audio/transcriptions
+      - key: WHISPER_API_KEY
+        sync: false
+      - key: JUDGE0_API_URL
+        sync: false
+      - key: EXECUTION_PROVIDER
+        value: local
+      - key: ALLOW_LOCAL_DEV_SANDBOX
+        value: false
+      - key: ALLOW_CLOUD_SANDBOX_FALLBACK
+        value: true
+      - key: TEMP_BYPASS_AUTH
+        value: false
+      - key: JUDGE0_MAX_CPU_TIME_SEC
+        value: "5"
+      - key: JUDGE0_MAX_WALL_TIME_SEC
+        value: "10"
+      - key: JUDGE0_MAX_MEMORY_KB
+        value: "262144"
+
+  # ============================================
+  # Background Job Worker
+  # ============================================
+  - type: worker
+    name: teaching-workspace-worker
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm run worker
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: WHISPER_API_URL
+        value: https://api.openai.com/v1/audio/transcriptions
+      - key: WHISPER_API_KEY
+        sync: false
+      - key: JUDGE0_API_URL
+        sync: false
+      - key: EXECUTION_PROVIDER
+        value: local
+      - key: ALLOW_LOCAL_DEV_SANDBOX
+        value: false
+      - key: ALLOW_CLOUD_SANDBOX_FALLBACK
+        value: true
+      - key: TEMP_BYPASS_AUTH
+        value: false
