@@ -1,0 +1,23 @@
+{
+  "name": "ai-teaching-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An Intelligent All-in-One Teaching & Lecture Assistant Platform for Google Classroom and Google Meet",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend",
+    "desktop"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c blue,green \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\"",
+    "dev:desktop": "concurrently -n API,WEB,APP -c blue,green,magenta \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\" \"node -e \\\"const wait=async()=>{for(;;){try{const r=await fetch('http://localhost:5173');if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}};wait().then(()=>{const {execSync}=require('child_process');execSync('npm run build --workspace=desktop && npm run start --workspace=desktop',{stdio:'inherit'});});\\\"\"",
+    "build": "npm run build --workspace=shared && npm run build --workspace=backend && npm run build --workspace=frontend",
+    "lint": "npm run lint --workspace=backend && npm run lint --workspace=frontend && npm run lint --workspace=desktop",
+    "test": "npm run test --workspace=shared && npm run test --workspace=backend && npm run test --workspace=frontend",
+    "dist:desktop": "npm run build --workspace=frontend && npm run dist:win --workspace=desktop"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

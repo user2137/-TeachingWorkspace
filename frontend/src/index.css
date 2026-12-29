@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  code, pre {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  /* AI Analysis line highlights - Dev-C++ style red error lines */
+  .ai-line-error {
+    background-color: rgba(239, 68, 68, 0.28) !important;
+    border-left: 3px solid #ef4444 !important;
+  }
+  .ai-line-warning {
+    background-color: rgba(245, 158, 11, 0.18) !important;
+    border-left: 3px solid #f59e0b !important;
+  }
+  .ai-inline-error {
+    color: #ef4444 !important;
+    font-weight: 600 !important;
+  }
+  .ai-inline-warning {
+    color: #f59e0b !important;
+    font-weight: 600 !important;
+  }
+
+  /* Inline suggestion hint chip at end of flagged line */
+  .ai-hint-inline {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #047857;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 8px;
+    white-space: pre-wrap;
+    display: inline-block;
+    opacity: 0.9;
+  }
+
+  /* Eraser slider thumb - visible handle showing actual size */
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #4f46e5;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #4f46e5;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+  }
+}

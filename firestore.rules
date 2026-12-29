@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function ownsDocument() {
+      return isSignedIn() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    function creatingOwnDocument() {
+      return isSignedIn() && request.resource.data.teacherUid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /teacherProfiles/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Google OAuth tokens & integration secrets are strictly server-side managed.
+    match /googleIntegrations/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /meetings/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /meetingArtifacts/{id} {
+      allow read: if ownsDocument();
+      allow write: if false;
+    }
+
+    match /transcripts/{id} {
+      allow read: if ownsDocument();
+      allow write: if false;
+    }
+
+    match /lectureNotes/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if false;
+    }
+
+    match /generatedPdfs/{id} {
+      allow read: if ownsDocument();
+      allow write: if false;
+    }
+
+    match /codeProjects/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    // Shared documents are accessed through server-validated sharing endpoints,
+    // never exposed directly via unauthenticated Firestore queries.
+    match /sharedDocuments/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /students/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /assignments/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /whiteboards/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /backgroundJobs/{id} {
+      allow read: if ownsDocument();
+      allow write: if false;
+    }
+  }
+}

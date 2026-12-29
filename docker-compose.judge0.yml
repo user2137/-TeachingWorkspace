@@ -1,0 +1,68 @@
+version: '3.8'
+
+x-logging: &default-logging
+  logging:
+    driver: json-file
+    options:
+      max-size: 50m
+
+services:
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    ports:
+      - "2358:2358"
+    privileged: true
+    environment:
+      - REDIS_HOST=judge0-redis
+      - POSTGRES_HOST=judge0-db
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_POSTGRES_PASSWORD:-judge0_secure_password}
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    restart: always
+    <<: *default-logging
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    command: ["./scripts/workers"]
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    privileged: true
+    environment:
+      - REDIS_HOST=judge0-redis
+      - POSTGRES_HOST=judge0-db
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_POSTGRES_PASSWORD:-judge0_secure_password}
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    restart: always
+    <<: *default-logging
+
+  judge0-db:
+    image: postgres:16.2
+    environment:
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_POSTGRES_PASSWORD:-judge0_secure_password}
+    volumes:
+      - judge0-postgres-data:/var/lib/postgresql/data
+    restart: always
+    <<: *default-logging
+
+  judge0-redis:
+    image: redis:7.2.4
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - judge0-redis-data:/data
+    restart: always
+    <<: *default-logging
+
+volumes:
+  judge0-postgres-data:
+  judge0-redis-data:

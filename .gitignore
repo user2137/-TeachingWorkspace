@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+.env
+.env.*
+!.env.example
+.local-data/
+*-firebase-adminsdk-*.json
+*.local
+*.log
+.DS_Store
