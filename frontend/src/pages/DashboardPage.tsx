@@ -5,7 +5,6 @@ import {
   Code2,
   Sparkles,
   FileText,
-  Share2,
   ExternalLink,
   Calendar,
   HardDrive,
@@ -291,20 +290,6 @@ export const DashboardPage: React.FC = () => {
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 Transcript → Gemini Notes → PDF
-              </div>
-            </div>
-          </Link>
-          <Link
-            to="/sharing"
-            className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-          >
-            <Share2 className="h-5 w-5 text-indigo-600" />
-            <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Student Sharing Links
-              </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                {summary?.sharedDocuments.length ?? 0} active links
               </div>
             </div>
           </Link>

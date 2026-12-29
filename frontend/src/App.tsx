@@ -10,8 +10,6 @@ import { CodeStudioPage } from './pages/CodeStudioPage';
 import { AiNotesPage } from './pages/AiNotesPage';
 import { PdfsPage } from './pages/PdfsPage';
 import { WhiteboardPage } from './pages/WhiteboardPage';
-import { StudyResourcesPage } from './pages/StudyResourcesPage';
-import { StudentSharingPage } from './pages/StudentSharingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SharedViewerPage } from './pages/SharedViewerPage';
 
@@ -42,8 +40,6 @@ const ProtectedRoutes: React.FC = () => {
           <Route path="/notes" element={<AiNotesPage />} />
           <Route path="/pdfs" element={<PdfsPage />} />
           <Route path="/whiteboard" element={<WhiteboardPage />} />
-          <Route path="/resources" element={<StudyResourcesPage />} />
-          <Route path="/sharing" element={<StudentSharingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

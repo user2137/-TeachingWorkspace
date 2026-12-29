@@ -7,8 +7,6 @@ import {
   Sparkles,
   FileText,
   PenTool,
-  BookOpen,
-  Share2,
   Settings,
   LogOut,
   Moon,
@@ -26,8 +24,6 @@ const navItems = [
   { to: '/notes', label: 'AI Lecture Notes', icon: Sparkles },
   { to: '/pdfs', label: 'My PDFs', icon: FileText },
   { to: '/whiteboard', label: 'Whiteboard', icon: PenTool },
-  { to: '/resources', label: 'Study Resources', icon: BookOpen },
-  { to: '/sharing', label: 'Student Sharing', icon: Share2 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
