@@ -1,0 +1,36 @@
+# Vercel ignore file - exclude non-web assets from deployment
+
+# Desktop Electron app (cannot run on Vercel serverless)
+desktop/
+
+# Node modules (installed by Vercel)
+node_modules/
+
+# Build output directories (regenerated during build)
+**/dist/
+**/build/
+
+# Environment variables (set in Vercel dashboard)
+.env
+.env.local
+.env.production
+.env.development
+
+# Version control
+.git/
+.gitignore
+
+# Docker and docs (not needed at runtime)
+docker/
+docs/
+
+# Kilo agent config
+.kilo/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
