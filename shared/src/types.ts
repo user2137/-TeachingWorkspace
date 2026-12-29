@@ -37,6 +37,16 @@ export interface GoogleIntegration {
 }
 
 export type MeetingStatus = 'upcoming' | 'live' | 'ended' | 'cancelled';
+export type RecordingStatus =
+  | 'not_started'
+  | 'consent_required'
+  | 'recording'
+  | 'paused'
+  | 'stopping'
+  | 'uploading'
+  | 'uploaded'
+  | 'failed'
+  | 'deleted';
 export type TranscriptProcessingStatus =
   | 'not_started'
   | 'checking_artifacts'
@@ -65,6 +75,9 @@ export interface MeetingSession {
   startTime: string;
   endTime: string;
   status: MeetingStatus;
+  recordingStatus?: RecordingStatus;
+  recordingId?: string;
+  recordingDurationSeconds?: number;
   transcriptStatus: TranscriptProcessingStatus;
   transcriptStatusMessage?: string;
   classroomCourseId?: string;
@@ -100,11 +113,29 @@ export interface TranscriptRecord {
   id: string;
   meetingId: string;
   teacherUid: string;
-  source: 'google_meet' | 'whisper_recording';
+  source: 'google_meet' | 'whisper_recording' | 'browser_recording';
   detectedLanguage: 'en' | 'hi' | 'hinglish' | 'unknown';
   rawText: string;
   segments: TranscriptSegment[];
+  recordingId?: string;
   createdAt: string;
+}
+
+export interface RecordingRecord {
+  id: string;
+  meetingId: string;
+  teacherUid: string;
+  status: RecordingStatus;
+  storagePath: string;
+  fileName: string;
+  fileSizeBytes: number;
+  durationSeconds: number;
+  mimeType: string;
+  consentGiven: boolean;
+  consentTimestamp?: string;
+  uploadCompletedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface StructuredLectureNotes {

@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import crypto from 'crypto';
 import {
   TranscriptRecord,
   TranscriptSegment,
@@ -8,6 +9,10 @@ import { getFirestoreDb } from '../config/firebase';
 import { getAuthorizedGoogleClient } from './googleAuthService';
 import { checkMeetingArtifacts } from './googleMeetService';
 import { AppError } from '../middleware/errorHandler';
+import { loadPdfBuffer, savePdfBuffer } from './pdfStorageService';
+
+const WHISPER_CHUNK_DURATION_SEC = 300; // 5-minute chunks for long recordings
+const WHISPER_MAX_RETRIES = 3;
 
 export function detectTranscriptLanguage(
   text: string
@@ -31,6 +36,177 @@ export function detectTranscriptLanguage(
   }
 
   return 'en';
+}
+
+async function transcribeWithWhisperProvider(
+  audioBuffer: Buffer,
+  fileName: string,
+  mimeType: string
+): Promise<{
+  text: string;
+  segments: Array<{ start: number; end: number; text: string }>;
+}> {
+  if (!env.WHISPER_API_KEY) {
+    throw new AppError(
+      'WHISPER_API_KEY is not configured on the server.',
+      503,
+      'WHISPER_NOT_CONFIGURED'
+    );
+  }
+
+  const formData = new FormData();
+  formData.append(
+    'file',
+    new Blob([new Uint8Array(audioBuffer)], { type: mimeType }),
+    fileName
+  );
+  formData.append('model', 'whisper-1');
+  formData.append('response_format', 'verbose_json');
+  formData.append('language', ''); // Auto-detect
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= WHISPER_MAX_RETRIES; attempt++) {
+    try {
+      const res = await fetch(env.WHISPER_API_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.WHISPER_API_KEY}`,
+        },
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new AppError(
+          `Whisper transcription failed (${res.status}): ${errText}`,
+          502,
+          'WHISPER_FAILED'
+        );
+      }
+
+      const data = (await res.json()) as {
+        text: string;
+        segments?: Array<{ start: number; end: number; text: string }>;
+      };
+
+      return {
+        text: data.text || '',
+        segments: data.segments || [],
+      };
+    } catch (err) {
+      lastError = err;
+      if (attempt < WHISPER_MAX_RETRIES) {
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
+      }
+    }
+  }
+
+  throw new AppError(
+    `Whisper transcription failed after retries: ${
+      lastError instanceof Error ? lastError.message : 'Unknown error'
+    }`,
+    502,
+    'WHISPER_FAILED'
+  );
+}
+
+export async function transcribeAudioBuffer(
+  audioBuffer: Buffer,
+  fileName: string,
+  mimeType: string
+): Promise<TranscriptRecord> {
+  const db = getFirestoreDb();
+
+  const MAX_BUFFER_SIZE = 25 * 1024 * 1024; // 25MB per Whisper request
+
+  let fullText = '';
+  let allSegments: TranscriptSegment[] = [];
+
+  if (audioBuffer.length <= MAX_BUFFER_SIZE) {
+    const result = await transcribeWithWhisperProvider(audioBuffer, fileName, mimeType);
+    fullText = result.text;
+    allSegments = result.segments.map((s, idx) => ({
+      speaker: 'Speaker',
+      speakerRole: 'unknown',
+      startTime: `${Math.floor(s.start)}s`,
+      endTime: `${Math.floor(s.end)}s`,
+      text: s.text.trim(),
+    }));
+  } else {
+    // Chunk long recordings
+    const chunkSize = MAX_BUFFER_SIZE;
+    const numChunks = Math.ceil(audioBuffer.length / chunkSize);
+
+    for (let i = 0; i < numChunks; i++) {
+      const start = i * chunkSize;
+      const end = Math.min(start + chunkSize, audioBuffer.length);
+      const chunk = audioBuffer.slice(start, end);
+
+      const result = await transcribeWithWhisperProvider(
+        chunk,
+        `${fileName}_part_${i + 1}`,
+        mimeType
+      );
+
+      const offsetSeconds = i * WHISPER_CHUNK_DURATION_SEC;
+      fullText += (i > 0 ? '\n' : '') + result.text;
+
+      for (const seg of result.segments || []) {
+        allSegments.push({
+          speaker: 'Speaker',
+          speakerRole: 'unknown',
+          startTime: `${Math.floor(offsetSeconds + seg.start)}s`,
+          endTime: `${Math.floor(offsetSeconds + seg.end)}s`,
+          text: seg.text.trim(),
+        });
+      }
+    }
+  }
+
+  if (!fullText.trim()) {
+    throw new AppError(
+      'Transcription returned no text. The audio may be silent or unclear.',
+      422,
+      'EMPTY_TRANSCRIPTION'
+    );
+  }
+
+  const meetingId = fileName.replace(/\.[^/.]+$/, '').replace(/_part_\d+$/, '');
+  const record: TranscriptRecord = {
+    id: `${meetingId}_browser_recording_${Date.now()}`,
+    meetingId,
+    teacherUid: '', // Set by caller
+    source: 'browser_recording',
+    detectedLanguage: detectTranscriptLanguage(fullText),
+    rawText: fullText,
+    segments: allSegments,
+    createdAt: new Date().toISOString(),
+  };
+
+  return record;
+}
+
+export async function storeTranscript(
+  transcript: Omit<TranscriptRecord, 'id'> & { id?: string }
+): Promise<TranscriptRecord> {
+  const db = getFirestoreDb();
+  const now = new Date().toISOString();
+  const id = transcript.id || `transcript_${crypto.randomUUID()}`;
+
+  const record: TranscriptRecord = {
+    id,
+    meetingId: transcript.meetingId,
+    teacherUid: transcript.teacherUid,
+    source: transcript.source,
+    detectedLanguage: transcript.detectedLanguage,
+    rawText: transcript.rawText,
+    segments: transcript.segments,
+    recordingId: transcript.recordingId,
+    createdAt: now,
+  };
+
+  await db.collection('transcripts').doc(id).set(record);
+  return record;
 }
 
 export async function retrieveOrFallbackTranscript(
@@ -134,7 +310,7 @@ export async function retrieveOrFallbackTranscript(
     const formData = new FormData();
     formData.append(
       'file',
-      new Blob([audioBuffer], { type: 'video/mp4' }),
+      new Blob([new Uint8Array(audioBuffer)], { type: 'video/mp4' }),
       `${meeting.meetCode || meetingId}.mp4`
     );
     formData.append('model', 'whisper-1');
@@ -179,6 +355,7 @@ export async function retrieveOrFallbackTranscript(
       detectedLanguage: detectTranscriptLanguage(rawText),
       rawText,
       segments,
+      recordingId: artifact.recordingDriveFileId,
       createdAt: new Date().toISOString(),
     };
 
@@ -192,3 +369,4 @@ export async function retrieveOrFallbackTranscript(
     'NO_TRANSCRIPT_OR_RECORDING'
   );
 }
+

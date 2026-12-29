@@ -16,6 +16,7 @@ import { notesRouter } from './routes/notes';
 import { pdfsRouter } from './routes/pdfs';
 import { sharesRouter } from './routes/shares';
 import { whiteboardsRouter } from './routes/whiteboards';
+import { recordingsRouter } from './routes/recordings';
 
 export function createApp() {
   const app = express();
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/pdfs', pdfsRouter);
   app.use('/api/shares', sharesRouter);
   app.use('/api/whiteboards', whiteboardsRouter);
+  app.use('/api/recordings', recordingsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint not found.' });

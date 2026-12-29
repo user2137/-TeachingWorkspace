@@ -4,17 +4,25 @@ import {
   BackgroundJobType,
   MeetingSession,
   TeacherProfile,
+  TranscriptRecord,
 } from '@teaching-workspace/shared';
 import { isFirebaseConfigured } from '../config/env';
-import { getFirestoreDb } from '../config/firebase';
-import { retrieveOrFallbackTranscript } from './transcriptService';
+import { getFirestoreDb, getFirebaseStorageBucket } from '../config/firebase';
+import {
+  retrieveOrFallbackTranscript,
+  transcribeAudioBuffer,
+  storeTranscript,
+} from './transcriptService';
 import { generateStructuredNotesWithGemini } from './geminiNotesService';
+import { generateAndStoreLecturePdf } from './pdfGeneratorService';
+import { getRecordingStatus } from './recordingService';
 
 export async function enqueueBackgroundJob(params: {
   type: BackgroundJobType;
   teacherUid: string;
   meetingId: string;
   idempotencyKey: string;
+  recordingId?: string;
 }): Promise<BackgroundJob> {
   const db = getFirestoreDb();
   const existing = await db
@@ -77,6 +85,117 @@ async function processSingleJob(job: BackgroundJob): Promise<void> {
       ? (userSnap.data()?.displayName as string) || 'Teacher'
       : 'Teacher';
 
+    if (job.type === 'whisper_transcribe') {
+      // Transcribe a browser recording via Whisper
+      const recordingId = (job as any).recordingId;
+      if (!recordingId) {
+        throw new Error('No recordingId for whisper_transcribe job.');
+      }
+
+      const record = await getRecordingStatus(recordingId, job.teacherUid);
+      if (record.status !== 'uploaded') {
+        throw new Error(`Recording ${recordingId} is not uploaded yet.`);
+      }
+
+      const bucket = getFirebaseStorageBucket();
+      const [audioBuffer] = await bucket.file(record.storagePath).download();
+
+      const transcript = await transcribeAudioBuffer(
+        audioBuffer,
+        record.fileName,
+        record.mimeType
+      );
+
+      const stored = await storeTranscript({
+        ...transcript,
+        id: `${job.meetingId}_browser_recording`,
+        meetingId: job.meetingId,
+        teacherUid: job.teacherUid,
+        recordingId,
+      });
+
+      await db.collection('meetings').doc(job.meetingId).set(
+        {
+          transcriptStatus: 'transcript_available',
+          transcriptStatusMessage: 'Browser recording transcribed via Whisper.',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      await jobRef.set(
+        {
+          status: 'completed',
+          resultId: stored.id,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      return;
+    }
+
+    if (job.type === 'generate_notes') {
+      // Generate notes from an existing transcript
+      const transcriptSnap = await db
+        .collection('transcripts')
+        .where('meetingId', '==', job.meetingId)
+        .where('teacherUid', '==', job.teacherUid)
+        .limit(1)
+        .get();
+
+      if (transcriptSnap.empty) {
+        throw new Error(`No transcript found for meeting ${job.meetingId}.`);
+      }
+      const transcript = transcriptSnap.docs[0].data() as TranscriptRecord;
+
+      const notes = await generateStructuredNotesWithGemini({
+        meeting,
+        transcript,
+        teacherName,
+        outputLanguage: profile?.defaultNotesLanguage || 'en',
+      });
+
+      await db.collection('lectureNotes').doc(notes.id).set(notes, { merge: true });
+      await db.collection('meetings').doc(meeting.id).set(
+        {
+          transcriptStatus: 'completed',
+          transcriptStatusMessage: 'AI notes generated from recording.',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      await jobRef.set(
+        {
+          status: 'completed',
+          resultId: notes.id,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      return;
+    }
+
+    if (job.type === 'generate_pdf') {
+      const notesId = (job as any).notesId;
+      if (!notesId) {
+        throw new Error('No notesId for generate_pdf job.');
+      }
+
+      const pdf = await generateAndStoreLecturePdf(job.teacherUid, notesId);
+
+      await jobRef.set(
+        {
+          status: 'completed',
+          resultId: pdf.id,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      return;
+    }
+
+    // Existing retrieve_transcript flow
     const transcript = await retrieveOrFallbackTranscript(
       job.teacherUid,
       job.meetingId
