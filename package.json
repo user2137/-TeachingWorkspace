@@ -15,9 +15,11 @@
     "build": "npm run build --workspace=shared && npm run build --workspace=backend && npm run build --workspace=frontend",
     "lint": "npm run lint --workspace=backend && npm run lint --workspace=frontend && npm run lint --workspace=desktop",
     "test": "npm run test --workspace=shared && npm run test --workspace=backend && npm run test --workspace=frontend",
+    "test:e2e": "npx playwright test",
     "dist:desktop": "npm run build --workspace=frontend && npm run dist:win --workspace=desktop"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^9.1.0"
   }
 }
