@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "classrooms": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "presence": {
+          "$uid": {
+            ".read": "auth != null",
+            ".write": "auth.uid == $uid"
+          }
+        },
+        "chat": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          "$msgId": {
+            ".validate": "newData.hasChildren(['text', 'senderUid', 'timestamp'])"
+          }
+        },
+        "signaling": {
+          "$peerId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        },
+        "whiteboard": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        },
+        "state": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}

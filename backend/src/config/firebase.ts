@@ -38,3 +38,7 @@ export function getFirebaseAuth(): admin.auth.Auth {
 export function getFirebaseStorageBucket() {
   return getFirebaseAdmin().storage().bucket();
 }
+
+export function getRealtimeDb() {
+  return getFirebaseAdmin().database();
+}
