@@ -242,7 +242,14 @@ export const CodeStudioPage: React.FC = () => {
     loadWorkspaceData();
   }, []);
 
-  // Persistent WebSocket connection for real-time bidirectional terminal
+  // Debounced autosave
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const timer = setTimeout(() => {
+      handleSaveProject();
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [hasUnsavedChanges, files, title, language, activeFileName]);
   const connectWebSocket = async (): Promise<WebSocket> => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       return wsRef.current;
@@ -912,6 +919,86 @@ export const CodeStudioPage: React.FC = () => {
       return null;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleExportZip = async () => {
+    try {
+      const JSZip = (await import('jszip')).default;
+      const zip = new JSZip();
+      for (const f of files) {
+        zip.file(f.name, f.content);
+      }
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title || 'project'}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMessage('Project exported as ZIP.');
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'Export failed.');
+    }
+  };
+
+  const handleImportZip = async (file: File) => {
+    try {
+      const JSZip = (await import('jszip')).default;
+      const zip = await JSZip.loadAsync(file);
+      const newFiles: CodeFile[] = [];
+      for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        if (name.includes('..') || name.startsWith('/') || name.startsWith('\\')) continue;
+        const content = await entry.async('string');
+        if (content.length > 1024 * 1024) continue; // skip files > 1MB
+        const lang = detectCodeLanguage(name) || language;
+        newFiles.push({ name, language: lang, content });
+      }
+      if (newFiles.length === 0) {
+        setStatusMessage('No valid files found in ZIP.');
+        return;
+      }
+      setFiles(newFiles);
+      setActiveFileName(newFiles[0].name);
+      setHasUnsavedChanges(true);
+      setStatusMessage(`Imported ${newFiles.length} file(s) from ZIP.`);
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'Import failed.');
+    }
+  };
+
+  const handleDuplicateProject = async (p: CodeProject) => {
+    try {
+      const { project } = await apiRequest<{ project: CodeProject }>('/code/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `${p.title} (copy)`,
+          language: p.language,
+          files: p.files,
+          activeFileName: p.activeFileName,
+          stdin: p.stdin,
+        }),
+      });
+      await loadWorkspaceData();
+      setStatusMessage('Project duplicated.');
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'Duplicate failed.');
+    }
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    if (!confirm('Delete this project?')) return;
+    try {
+      await apiRequest(`/code/projects/${id}`, { method: 'DELETE' });
+      await loadWorkspaceData();
+      if (projectId === id) {
+        setProjectId(undefined);
+        setHasUnsavedChanges(false);
+      }
+      setStatusMessage('Project deleted.');
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'Delete failed.');
     }
   };
 
