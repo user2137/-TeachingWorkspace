@@ -41,7 +41,9 @@ import {
   InteractiveTerminal,
   InteractiveTerminalHandle,
 } from '../components/InteractiveTerminal';
+import { LivePreview } from '../components/LivePreview';
 import { AiCodeAnalysisPanel } from '../components/AiCodeAnalysisPanel';
+import { extractFilesFromProject } from '../lib/execution/htmlPreview';
 import { LanguageIcon } from '../components/LanguageIcon';
 
 const LANGUAGE_TEMPLATES: Record<
@@ -155,7 +157,7 @@ export const CodeStudioPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [terminalHeight, setTerminalHeight] = useState(250);
   const [editorFontSize, setEditorFontSize] = useState(22);
-  const [activeOutputTab, setActiveOutputTab] = useState<'terminal' | 'errors' | 'analysis'>(
+  const [activeOutputTab, setActiveOutputTab] = useState<'terminal' | 'errors' | 'analysis' | 'preview'>(
     'terminal'
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -1176,6 +1178,7 @@ export const CodeStudioPage: React.FC = () => {
                 {(
                   [
                     { id: 'terminal', label: 'Terminal' },
+                    { id: 'preview', label: 'Preview' },
                     { id: 'errors', label: 'Errors' },
                     { id: 'analysis', label: 'AI Analysis' },
                   ] as const
@@ -1280,6 +1283,15 @@ export const CodeStudioPage: React.FC = () => {
                   height={terminalHeight}
                 />
               </div>
+              {activeOutputTab === 'preview' && (
+                <div className="h-full w-full">
+                  <LivePreview
+                    html={extractFilesFromProject(files).html}
+                    css={extractFilesFromProject(files).css}
+                    js={extractFilesFromProject(files).js}
+                  />
+                </div>
+              )}
               {activeOutputTab === 'errors' && (
                 <div className="h-full w-full overflow-auto bg-white dark:bg-slate-900 p-3 font-mono text-xs text-rose-600 dark:text-rose-400">
                   <pre className="whitespace-pre-wrap">
@@ -1297,7 +1309,7 @@ export const CodeStudioPage: React.FC = () => {
                   dismissedIds={dismissedFindingIds}
                   onRunAnalysis={handleRunAiAnalysis}
                   onNavigateToLine={handleNavigateToFinding}
-                  onDismissFinding={(id) =>
+                  onDismissFinding={(id: string) =>
                     setDismissedFindingIds((prev) => new Set(prev).add(id))
                   }
                   onApplySuggestion={handleApplyAiSuggestion}
