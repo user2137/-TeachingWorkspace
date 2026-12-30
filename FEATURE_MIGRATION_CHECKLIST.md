@@ -596,3 +596,31 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Shared build: PASS
 - Shared lint: PASS
 
+
+
+---
+
+## Phase 2F: Live Classroom RTDB Migration (Foundational)
+
+### Implemented
+
+- Created useClassroomRtdb hook with presence, chat, signaling, whiteboard
+- RTDB onDisconnect cleanup for presence
+- Security rules deployed
+- Build and lint pass
+
+### Pending
+
+- Integration into LiveClassroomPage.tsx
+- Multi-user testing
+- WebSocket gateway removal (after verification)
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
