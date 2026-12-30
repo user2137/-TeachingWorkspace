@@ -865,7 +865,7 @@ const WebRtcClassroomView: React.FC = () => {
                 </button>
               </div>
               <iframe
-                src={splitTool === 'code' ? '/code-studio' : '/whiteboard'}
+                 src={splitTool === 'code' ? '/code-studio' : `/whiteboard?room=${activeRoom}`}
                 title={splitTool === 'code' ? 'Code Studio' : 'Whiteboard'}
                 className="flex-1 w-full border-0"
               />
