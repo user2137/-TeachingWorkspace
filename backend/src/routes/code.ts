@@ -6,12 +6,13 @@ import {
   codeExecutionRequestSchema,
   codeProjectUpsertSchema,
 } from '@teaching-workspace/shared';
-import { env, isFirebaseConfigured } from '../config/env';
+import { env, isFirebaseConfigured, isGeminiConfigured } from '../config/env';
 import { getFirestoreDb } from '../config/firebase';
 import { requireAuth } from '../middleware/auth';
 import { aiGenerationLimiter, codeExecutionLimiter } from '../middleware/rateLimit';
 import { executeWithJudge0 } from '../services/judge0Service';
 import { analyzeCodeProject } from '../services/aiCodeAnalysisService';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import {
   closeInteractiveStdin,
   getInteractiveSession,
@@ -145,6 +146,36 @@ codeRouter.post(
       const parsed = aiCodeAnalysisRequestSchema.parse(req.body);
       const result = await analyzeCodeProject(parsed);
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+codeRouter.post(
+  '/ai-chat',
+  requireAuth,
+  aiGenerationLimiter,
+  async (req, res, next) => {
+    try {
+      if (!isGeminiConfigured()) {
+        throw new AppError('Gemini API is not configured on the server.', 503);
+      }
+      const { prompt, code, language, errorText } = req.body || {};
+      if (!prompt || typeof prompt !== 'string') {
+        throw new AppError('prompt is required.', 400);
+      }
+      const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
+      const model = genAI.getGenerativeModel({ model: env.GEMINI_MODEL || 'gemini-2.0-flash' });
+      const context = [
+        `Language: ${language || 'unknown'}`,
+        code ? `Code:\n${String(code).slice(0, 12000)}` : '',
+        errorText ? `Error:\n${String(errorText).slice(0, 4000)}` : '',
+      ].filter(Boolean).join('\n\n');
+      const fullPrompt = `You are a helpful coding assistant for a teaching platform. Answer the user's question about the code below. Be concise and educational.\n\n${context}\n\nUser question: ${prompt}`;
+      const result = await model.generateContent(fullPrompt);
+      const response = result.response.text();
+      res.json({ response });
     } catch (err) {
       next(err);
     }

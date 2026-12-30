@@ -41,6 +41,7 @@ import { runPython, isPyodideLoaded, resetPyodideRuntime } from '../lib/executio
 import { VirtualTerminal } from '../components/VirtualTerminal';
 import { LivePreview } from '../components/LivePreview';
 import { AiCodeAnalysisPanel } from '../components/AiCodeAnalysisPanel';
+import { AiAssistantPanel } from '../components/AiAssistantPanel';
 import { extractFilesFromProject, buildPreviewHtml } from '../lib/execution/htmlPreview';
 import { LanguageIcon } from '../components/LanguageIcon';
 
@@ -209,7 +210,7 @@ export const CodeStudioPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [terminalHeight, setTerminalHeight] = useState(250);
   const [editorFontSize, setEditorFontSize] = useState(22);
-  const [activeOutputTab, setActiveOutputTab] = useState<'terminal' | 'errors' | 'analysis' | 'preview'>(
+  const [activeOutputTab, setActiveOutputTab] = useState<'terminal' | 'errors' | 'analysis' | 'preview' | 'ai'>(
     'terminal'
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -1466,6 +1467,7 @@ export const CodeStudioPage: React.FC = () => {
                     { id: 'preview', label: 'Preview' },
                     { id: 'errors', label: 'Errors' },
                     { id: 'analysis', label: 'AI Analysis' },
+                    { id: 'ai', label: 'AI Assistant' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1595,6 +1597,11 @@ export const CodeStudioPage: React.FC = () => {
                   }
                   onApplySuggestion={handleApplyAiSuggestion}
                 />
+              )}
+              {activeOutputTab === 'ai' && (
+                <div className="h-full">
+                  <AiAssistantPanel language={language} code={activeFile?.content || ''} errorText={errorText} />
+                </div>
               )}
             </div>
           </div>
