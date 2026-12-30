@@ -182,11 +182,40 @@ const WebRtcClassroomView: React.FC = () => {
     }
   }, [rtdb.chatMessages]);
 
+  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    if (!activeRoom || !rtdbPeerId) return;
+    const unsub = rtdb.listenForSignals(async (fromId, data) => {
+      if (fromId === rtdbPeerId) return;
+      try {
+      let pc = pcsRef.current.get(fromId);
+      if (data.sdp) {
+        if (!pc && createPeerConnectionRef.current) {
+          pc = createPeerConnectionRef.current(fromId, false);
+        }
+        if (!pc) return;
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+          if (data.sdp.type === 'offer') {
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            rtdb.sendSignal(fromId, { sdp: pc.localDescription });
+          }
+        } else if (data.candidate) {
+          if (pc) {
+            await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => undefined);
+          }
+        }
+      } catch {
+        // ignore signaling errors
+      }
+    });
+    return () => unsub();
+  }, [activeRoom, rtdbPeerId]);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const createPeerConnectionRef = useRef<((targetPeerId: string, initiator: boolean) => RTCPeerConnection) | null>(null);
 
   const displayName =
     firebaseUser?.displayName ||
@@ -217,6 +246,7 @@ const WebRtcClassroomView: React.FC = () => {
     const createPeerConnection = (targetPeerId: string, initiator: boolean) => {
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       pcsRef.current.set(targetPeerId, pc);
+      createPeerConnectionRef.current = createPeerConnection;
 
       const stream = localStreamRef.current;
       if (stream) {
@@ -242,31 +272,17 @@ const WebRtcClassroomView: React.FC = () => {
       };
 
       pc.onicecandidate = (ev) => {
-        if (ev.candidate && wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(
-            JSON.stringify({
-              type: 'SIGNAL',
-              roomId: activeRoom,
-              targetId: targetPeerId,
-              data: { candidate: ev.candidate },
-            })
-          );
+        if (ev.candidate) {
+          rtdb.sendSignal(targetPeerId, { candidate: ev.candidate });
         }
       };
 
-      if (initiator) {
+        if (initiator) {
         pc.createOffer()
           .then((offer) => pc.setLocalDescription(offer))
           .then(() => {
-            if (wsRef.current?.readyState === WebSocket.OPEN && pc.localDescription) {
-              wsRef.current.send(
-                JSON.stringify({
-                  type: 'SIGNAL',
-                  roomId: activeRoom,
-                  targetId: targetPeerId,
-                  data: { sdp: pc.localDescription },
-                })
-              );
+            if (pc.localDescription) {
+              rtdb.sendSignal(targetPeerId, { sdp: pc.localDescription });
             }
           })
           .catch(() => undefined);
@@ -474,10 +490,10 @@ const WebRtcClassroomView: React.FC = () => {
     e.preventDefault();
     const text = chatInput.trim();
     if (!text || !activeRoom) return;
-    // Send via RTDB (Phase 2F)
+    // Primary: RTDB (Phase 2F)
     rtdb.sendChat(text);
-    // Also send via WebSocket if available (backward compat)
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    // Fallback: WebSocket (only if RTDB unavailable)
+    if (!rtdb.connected && wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(
         JSON.stringify({
           type: 'CHAT',
