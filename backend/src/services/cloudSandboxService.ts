@@ -14,6 +14,11 @@ const WANDBOX_COMPILERS: Record<SupportedLanguage, string> = {
   rust: 'rust-1.82.0',
   html: 'nodejs-20.17.0',
   css: 'nodejs-20.17.0',
+  json: 'nodejs-20.17.0',
+  xml: 'nodejs-20.17.0',
+  markdown: 'nodejs-20.17.0',
+  php: 'php-8.3.11',
+  ruby: 'ruby-3.3.5',
 };
 
 interface WandboxResponse {

@@ -16,6 +16,11 @@ const JUDGE0_LANGUAGE_IDS: Record<SupportedLanguage, number> = {
   rust: 73,       // Rust (1.40.0)
   html: 63,       // Static preview / Node fallback
   css: 63,
+  json: 63,       // Node.js fallback (validation only)
+  xml: 63,        // Node.js fallback (validation only)
+  markdown: 63,   // Node.js fallback (preview only)
+  php: 68,        // PHP (7.4.1)
+  ruby: 72,       // Ruby (2.7.0)
 };
 
 export interface CodeExecutionResult {

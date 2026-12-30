@@ -11,6 +11,11 @@ export const supportedLanguageSchema = z.enum([
   'rust',
   'html',
   'css',
+  'json',
+  'xml',
+  'markdown',
+  'php',
+  'ruby',
 ]);
 
 export const codeExecutionRequestSchema = z.object({

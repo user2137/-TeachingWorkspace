@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Square, RefreshCw, Maximize2, Minimize2, Monitor, Tablet, Smartphone } from 'lucide-react';
 import { buildPreviewHtml } from '../lib/execution/htmlPreview';
+import { marked } from 'marked';
 
 interface ConsoleEntry {
   level: 'log' | 'warn' | 'error' | 'info';
@@ -12,6 +13,7 @@ interface LivePreviewProps {
   html: string;
   css: string;
   js: string;
+  markdown: string;
   onRun?: () => void;
 }
 
@@ -23,7 +25,7 @@ const VIEWPORT_WIDTHS: Record<ViewportSize, string> = {
   mobile: '375px',
 };
 
-export const LivePreview: React.FC<LivePreviewProps> = ({ html, css, js }) => {
+export const LivePreview: React.FC<LivePreviewProps> = ({ html, css, js, markdown }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [consoleOutput, setConsoleOutput] = useState<ConsoleEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
@@ -138,7 +140,13 @@ export const LivePreview: React.FC<LivePreviewProps> = ({ html, css, js }) => {
 
       {/* Preview iframe */}
       <div className="flex-1 min-h-0 bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-auto p-2">
-        {isRunning ? (
+        {isRunning && markdown.trim() ? (
+          <div
+            className="bg-white shadow-sm border border-slate-200 dark:border-slate-700 p-4 max-w-2xl w-full"
+            style={{ minHeight: '200px', overflow: 'auto' }}
+            dangerouslySetInnerHTML={{ __html: marked(markdown, { async: false }) }}
+          />
+        ) : isRunning ? (
           <iframe
             ref={iframeRef}
             srcDoc={srcDoc}

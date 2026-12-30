@@ -41,6 +41,8 @@ export function getDockerImageForLanguage(language: SupportedLanguage): string {
     case 'html':
     case 'css':
       return env.DOCKER_IMAGE_NODE;
+    default:
+      throw new Error(`No Docker image for language: ${language}`);
   }
 }
 

@@ -4,14 +4,30 @@ import { executeCommand } from '../lib/terminal/commands';
 interface VirtualTerminalProps {
   theme: string;
   height?: number;
+  externalLines?: string[];
+  onExternalClear?: () => void;
+  writeOutput?: (text: string) => void;
+  writeError?: (text: string) => void;
+  writeSystem?: (text: string) => void;
+  clearOutput?: () => void;
 }
 
-export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({ theme, height = 250 }) => {
+export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
+  theme,
+  height = 250,
+  externalLines = [],
+  onExternalClear,
+  writeOutput,
+  writeError,
+  writeSystem,
+  clearOutput,
+}) => {
   const [lines, setLines] = useState<string[]>([
     'TeachingWorkspace Virtual Terminal (browser-based)',
     'Type "help" for available commands.',
     '',
   ]);
+  const [externalOutput, setExternalOutput] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -22,7 +38,37 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({ theme, height 
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [lines]);
+  }, [lines, externalOutput]);
+
+  // Handle external clear signal
+  useEffect(() => {
+    if (onExternalClear) {
+      setExternalOutput([]);
+    }
+  }, [onExternalClear]);
+
+  // Expose write methods to window for external access
+  useEffect(() => {
+    if (writeOutput || writeError || writeSystem || clearOutput) {
+      (window as any).__virtualTerminal = {
+        writeOutput: (text: string) => {
+          setExternalOutput((prev) => [...prev, text]);
+        },
+        writeError: (text: string) => {
+          setExternalOutput((prev) => [...prev, text]);
+        },
+        writeSystem: (text: string) => {
+          setExternalOutput((prev) => [...prev, text]);
+        },
+        clearOutput: () => {
+          setExternalOutput([]);
+        },
+      };
+    }
+    return () => {
+      (window as any).__virtualTerminal = undefined;
+    };
+  }, [writeOutput, writeError, writeSystem, clearOutput]);
 
   const handleSubmit = useCallback(async () => {
     const cmd = input.trim();
@@ -37,6 +83,7 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({ theme, height 
 
     if (result.clear) {
       setLines([]);
+      setExternalOutput([]);
       return;
     }
 
@@ -100,7 +147,7 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({ theme, height 
       onClick={() => inputRef.current?.focus()}
     >
       <div ref={scrollRef} className="flex-1 overflow-auto p-2 space-y-0.5">
-        {lines.map((line, i) => (
+        {[...lines, ...externalOutput].map((line, i) => (
           <div key={i} className="whitespace-pre-wrap break-all">
             {line}
           </div>

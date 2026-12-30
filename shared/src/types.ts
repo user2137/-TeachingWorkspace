@@ -237,7 +237,12 @@ export type SupportedLanguage =
   | 'go'
   | 'rust'
   | 'html'
-  | 'css';
+  | 'css'
+  | 'json'
+  | 'xml'
+  | 'markdown'
+  | 'php'
+  | 'ruby';
 
 export interface CodeFile {
   name: string;

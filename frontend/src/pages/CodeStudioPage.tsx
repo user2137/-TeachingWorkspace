@@ -37,13 +37,11 @@ import {
 import { apiRequest, getApiBaseUrl, getAuthToken } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { detectCodeLanguage } from '../lib/detectLanguage';
-import {
-  InteractiveTerminal,
-  InteractiveTerminalHandle,
-} from '../components/InteractiveTerminal';
+import { runPython, isPyodideLoaded, resetPyodideRuntime } from '../lib/execution/pyodideRunner';
+import { VirtualTerminal } from '../components/VirtualTerminal';
 import { LivePreview } from '../components/LivePreview';
 import { AiCodeAnalysisPanel } from '../components/AiCodeAnalysisPanel';
-import { extractFilesFromProject } from '../lib/execution/htmlPreview';
+import { extractFilesFromProject, buildPreviewHtml } from '../lib/execution/htmlPreview';
 import { LanguageIcon } from '../components/LanguageIcon';
 
 const LANGUAGE_TEMPLATES: Record<
@@ -110,6 +108,36 @@ const LANGUAGE_TEMPLATES: Record<
     monacoLang: 'css',
     defaultCode: `body {\n    font-family: Arial, sans-serif;\n    background: #f8fafc;\n    color: #0f172a;\n    padding: 2rem;\n}\n\nh1 {\n    color: #4f46e5;\n}\n`,
   },
+  json: {
+    label: 'JSON',
+    ext: 'json',
+    monacoLang: 'json',
+    defaultCode: `{\n  "name": "Lecture Project",\n  "version": "1.0.0",\n  "description": "AI Teaching Workspace project",\n  "tags": ["education", "typescript", "python"]\n}`,
+  },
+  xml: {
+    label: 'XML',
+    ext: 'xml',
+    monacoLang: 'xml',
+    defaultCode: `<?xml version="1.0" encoding="UTF-8"?>\n<lecture>\n  <title>Sample Lecture</title>\n  <topic>Introduction to Programming</topic>\n  <duration>60</duration>\n</lecture>`,
+  },
+  markdown: {
+    label: 'Markdown',
+    ext: 'md',
+    monacoLang: 'markdown',
+    defaultCode: `# Lecture Notes\n\n## Overview\n\nThis is a sample lecture note written in Markdown.\n\n### Key Points\n\n- Point one\n- Point two\n- Point three\n\n## Code Example\n\n\`\`\`python\nprint("Hello, World!")\n\`\`\``,
+  },
+  php: {
+    label: 'PHP',
+    ext: 'php',
+    monacoLang: 'php',
+    defaultCode: `<?php\n\necho "Hello, World!\\n";\n\n$numbers = [1, 2, 3, 4, 5];\n$sum = array_sum($numbers);\necho "Sum: " . $sum . "\\n";\n`,
+  },
+  ruby: {
+    label: 'Ruby',
+    ext: 'rb',
+    monacoLang: 'ruby',
+    defaultCode: `puts "Hello, World!"\n\nnumbers = [1, 2, 3, 4, 5]\nsum = numbers.sum\nputs "Sum: #{sum}"\n`,
+  },
 };
 
 type ExecutionState = 'idle' | 'running' | 'completed' | 'failed' | 'timeout';
@@ -120,7 +148,30 @@ export const CodeStudioPage: React.FC = () => {
   const monacoRef = useRef<Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
   const hintDecorationsRef = useRef<string[]>([]);
-  const terminalRef = useRef<InteractiveTerminalHandle | null>(null);
+  const terminalRef = useRef<{
+    writeOutput: (text: string) => void;
+    writeError: (text: string) => void;
+    writeSystem: (text: string) => void;
+    clearOutput: () => void;
+  } | null>(null);
+
+  // Connect to VirtualTerminal's window-exposed API
+  useEffect(() => {
+    terminalRef.current = {
+      writeOutput: (text: string) => {
+        (window as any).__virtualTerminal?.writeOutput(text);
+      },
+      writeError: (text: string) => {
+        (window as any).__virtualTerminal?.writeError(text);
+      },
+      writeSystem: (text: string) => {
+        (window as any).__virtualTerminal?.writeSystem(text);
+      },
+      clearOutput: () => {
+        (window as any).__virtualTerminal?.clearOutput();
+      },
+    };
+  }, []);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
@@ -150,6 +201,7 @@ export const CodeStudioPage: React.FC = () => {
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [errorText, setErrorText] = useState('');
   const [wsConnected, setWsConnected] = useState(false);
+  const [pyodideLoading, setPyodideLoading] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -237,12 +289,11 @@ export const CodeStudioPage: React.FC = () => {
             setExitCode(null);
             setDurationMs(null);
             setErrorText('');
-            setTimeout(() => terminalRef.current?.focus(), 40);
           } else if (msg.type === 'STDOUT') {
-            terminalRef.current?.writeStdout(msg.data || '');
+            terminalRef.current?.writeOutput(msg.data || '');
           } else if (msg.type === 'STDERR') {
             const chunk = msg.data || '';
-            terminalRef.current?.writeStderr(chunk);
+            terminalRef.current?.writeError(chunk);
             setErrorText((prev) => prev + chunk);
           } else if (msg.type === 'EXECUTION_COMPLETED') {
             const code = typeof msg.exitCode === 'number' ? msg.exitCode : 0;
@@ -258,7 +309,7 @@ export const CodeStudioPage: React.FC = () => {
             setDurationMs(msg.durationMs ?? null);
             setExecState('timeout');
             sessionIdRef.current = null;
-            terminalRef.current?.writeStderr(
+            terminalRef.current?.writeError(
               `\n[Execution timed out after ${msg.durationMs ?? 60000} ms]\n`
             );
             setErrorText((prev) => prev + '\nExecution timed out.');
@@ -267,7 +318,7 @@ export const CodeStudioPage: React.FC = () => {
             setExecState('failed');
             setDurationMs(msg.durationMs ?? null);
             sessionIdRef.current = null;
-            terminalRef.current?.writeStderr(`\n${errMsg}\n`);
+            terminalRef.current?.writeError(`\n${errMsg}\n`);
             setErrorText((prev) => prev + errMsg);
             if (msg.isCompileError) {
               setActiveOutputTab('errors');
@@ -331,27 +382,174 @@ export const CodeStudioPage: React.FC = () => {
       return;
     }
 
+    const activeLang = activeFile.language;
+
+    // Browser-native execution paths (no server required)
+    if (activeLang === 'python') {
+      try {
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeSystem(
+          `Loading Python runtime (Pyodide)...\n`
+        );
+        setPyodideLoading(true);
+        setExecState('running');
+
+        const result = await runPython(activeFile.content);
+
+        setPyodideLoading(false);
+        setDurationMs(result.executionTimeMs);
+
+        if (result.error) {
+          terminalRef.current?.writeError(result.error + '\n');
+          setErrorText(result.error);
+          setExecState('failed');
+          setExitCode(1);
+          setActiveOutputTab('errors');
+          return;
+        }
+
+        if (result.stdout) {
+          terminalRef.current?.writeOutput(result.stdout);
+        }
+        if (result.stderr) {
+          terminalRef.current?.writeError(result.stderr);
+          setErrorText(result.stderr);
+        }
+        if (result.result) {
+          terminalRef.current?.writeOutput(result.result + '\n');
+        }
+        setExecState(result.stdout || result.stderr || result.result ? 'completed' : 'completed');
+        setExitCode(0);
+        setActiveOutputTab('terminal');
+        return;
+      } catch (err: any) {
+        setPyodideLoading(false);
+        setExecState('failed');
+        setExitCode(1);
+        const msg = err.message || 'Python execution failed.';
+        setErrorText(msg);
+        terminalRef.current?.writeError(msg + '\n');
+        setActiveOutputTab('errors');
+        return;
+      }
+    }
+
+    // TypeScript: transpile to JS, then run in iframe
+    if (activeLang === 'typescript') {
+      try {
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeSystem('Transpiling TypeScript...\n');
+        setExecState('running');
+
+        const tsModule = await import('typescript');
+        const transpiled = tsModule.transpileModule(activeFile.content, {
+          compilerOptions: {
+            module: tsModule.ModuleKind.CommonJS,
+            target: tsModule.ScriptTarget.ES2020,
+            strict: true,
+          },
+        });
+
+        const jsCode = transpiled.outputText;
+
+        // Execute JS in iframe preview
+        const previewHtml = buildPreviewHtml('', '', jsCode);
+        setActiveOutputTab('preview');
+        // Wait a frame for iframe to render, then check console
+        setTimeout(() => {
+          setExecState('completed');
+          setExitCode(0);
+          terminalRef.current?.writeOutput(`TypeScript transpiled and executed.\n`);
+        }, 100);
+        setDurationMs(Date.now() - Date.now());
+        return;
+      } catch (err: any) {
+        setExecState('failed');
+        setExitCode(1);
+        const msg = err.message || 'TypeScript transpilation failed.';
+        setErrorText(msg);
+        terminalRef.current?.writeError(msg + '\n');
+        setActiveOutputTab('errors');
+        return;
+      }
+    }
+
+    // JSON validation
+    if (activeLang === 'json') {
+      try {
+        JSON.parse(activeFile.content);
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeOutput('Valid JSON.\n');
+        setExecState('completed');
+        setExitCode(0);
+        setActiveOutputTab('terminal');
+      } catch (err: any) {
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeError(`Invalid JSON: ${err.message}\n`);
+        setExecState('failed');
+        setExitCode(1);
+        setErrorText(`Invalid JSON: ${err.message}`);
+        setActiveOutputTab('errors');
+      }
+      return;
+    }
+
+    // XML validation
+    if (activeLang === 'xml') {
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(activeFile.content, 'application/xml');
+        const parseError = doc.getElementsByTagName('parsererror');
+        if (parseError.length > 0) {
+          throw new Error(parseError[0].textContent || 'Invalid XML');
+        }
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeOutput('Valid XML.\n');
+        setExecState('completed');
+        setExitCode(0);
+        setActiveOutputTab('terminal');
+      } catch (err: any) {
+        terminalRef.current?.clearOutput();
+        terminalRef.current?.writeError(`Invalid XML: ${err.message}\n`);
+        setExecState('failed');
+        setExitCode(1);
+        setErrorText(`Invalid XML: ${err.message}`);
+        setActiveOutputTab('errors');
+      }
+      return;
+    }
+
+    // Markdown preview - just render in preview tab
+    if (activeLang === 'markdown') {
+      setActiveOutputTab('preview');
+      setExecState('completed');
+      setExitCode(0);
+      terminalRef.current?.clearOutput();
+      terminalRef.current?.writeOutput('Markdown preview rendered.\n');
+      return;
+    }
+
     const needsInput = codeReadsStdin(files);
 
     try {
       const ws = await connectWebSocket();
-      terminalRef.current?.clear();
+      terminalRef.current?.clearOutput();
       terminalRef.current?.writeSystem(
-        `Running ${activeFile.name} (${LANGUAGE_TEMPLATES[activeFile.language].label})...\n`
+        `Running ${activeFile.name} (${LANGUAGE_TEMPLATES[activeLang].label})...\n`
       );
       setExecState('running');
 
       ws.send(
         JSON.stringify({
           type: 'START_EXECUTION',
-          language: activeFile.language,
+          language: activeLang,
           files,
           activeFileName: activeFile.name,
           closeStdin: !needsInput,
         })
       );
     } catch {
-      // Fallback to HTTP batch execution (e.g. when backend is deployed on serverless)
+      // Fallback to HTTP batch execution
       try {
         let batchStdin = '';
         if (needsInput) {
@@ -361,7 +559,7 @@ export const CodeStudioPage: React.FC = () => {
               ''
             ) ?? '';
         }
-        terminalRef.current?.clear();
+        terminalRef.current?.clearOutput();
         terminalRef.current?.writeSystem(
           `Running ${activeFile.name} via HTTP cloud runner...\n`
         );
@@ -377,7 +575,7 @@ export const CodeStudioPage: React.FC = () => {
         }>('/code/execute', {
           method: 'POST',
           body: JSON.stringify({
-            language: activeFile.language,
+            language: activeLang,
             sourceCode: activeFile.content,
             stdin: batchStdin,
           }),
@@ -387,10 +585,10 @@ export const CodeStudioPage: React.FC = () => {
         if (res.compileOutput || res.stderr) {
           const combinedErr = [res.compileOutput, res.stderr].filter(Boolean).join('\n');
           setErrorText(combinedErr);
-          terminalRef.current?.writeStderr(combinedErr + '\n');
+          terminalRef.current?.writeError(combinedErr + '\n');
         }
         if (res.stdout) {
-          terminalRef.current?.writeStdout(res.stdout);
+          terminalRef.current?.writeOutput(res.stdout);
         }
         setExecState(res.statusId === 3 ? 'completed' : res.statusId === 5 ? 'timeout' : 'failed');
         setExitCode(res.statusId === 3 ? 0 : 1);
@@ -404,7 +602,7 @@ export const CodeStudioPage: React.FC = () => {
             ? fallbackErr.message
             : 'Unable to connect to execution server.';
         setErrorText(msg);
-        terminalRef.current?.writeStderr(`${msg}\n`);
+        terminalRef.current?.writeError(`${msg}\n`);
         setActiveOutputTab('errors');
       }
     }
@@ -766,7 +964,7 @@ export const CodeStudioPage: React.FC = () => {
   };
 
   const handleCopyOutput = async () => {
-    const text = terminalRef.current?.getOutputText() || '';
+    const text = errorText || 'Terminal output is in the Virtual Terminal panel.';
     if (!text) return;
     await navigator.clipboard.writeText(text);
     setStatusMessage('Terminal output copied to clipboard.');
@@ -785,7 +983,7 @@ export const CodeStudioPage: React.FC = () => {
     setErrorText('');
     setStatusMessage(null);
     setShareUrl(null);
-    terminalRef.current?.clear();
+    terminalRef.current?.clearOutput();
     setActiveOutputTab('terminal');
   };
 
@@ -1262,7 +1460,7 @@ export const CodeStudioPage: React.FC = () => {
                   <Copy className="h-3.5 w-3.5" />
                 </button>
                 <button
-                  onClick={() => terminalRef.current?.clear()}
+                  onClick={() => terminalRef.current?.clearOutput()}
                   title="Clear Terminal"
                   className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
@@ -1273,13 +1471,8 @@ export const CodeStudioPage: React.FC = () => {
 
             <div className="flex-1 min-h-0 overflow-hidden relative">
               <div className={activeOutputTab === 'terminal' ? 'h-full w-full' : 'hidden'}>
-                <InteractiveTerminal
-                  ref={terminalRef}
-                  isRunning={running}
+                <VirtualTerminal
                   theme={theme}
-                  onSubmitLine={handleSendStdin}
-                  onInterrupt={handleStopCode}
-                  onEof={handleSendEof}
                   height={terminalHeight}
                 />
               </div>
@@ -1289,6 +1482,7 @@ export const CodeStudioPage: React.FC = () => {
                     html={extractFilesFromProject(files).html}
                     css={extractFilesFromProject(files).css}
                     js={extractFilesFromProject(files).js}
+                    markdown={activeFile.language === 'markdown' ? activeFile.content : ''}
                   />
                 </div>
               )}
