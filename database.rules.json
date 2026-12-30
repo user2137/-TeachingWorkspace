@@ -27,6 +27,10 @@
           ".read": "auth != null",
           ".write": "auth != null"
         },
+        "whiteboardElements": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        },
         "state": {
           ".read": "auth != null",
           ".write": "auth != null"
