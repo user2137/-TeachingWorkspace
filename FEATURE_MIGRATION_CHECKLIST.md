@@ -624,3 +624,33 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Shared build: PASS
 - Shared lint: PASS
 
+
+
+---
+
+## Phase 2F: RTDB Integration into LiveClassroomPage (Completed)
+
+### Implemented
+
+- useClassroomRtdb hook integrated into LiveClassroomPage
+- RTDB chat messages synced to local chatMessages state
+- handleSendChat now sends via RTDB (parallel to WebSocket)
+- Presence available via rtdb.peers
+- WebRTC signaling available via rtdb.sendSignal/listenForSignals
+- Whiteboard sync available via rtdb.sendWhiteboardEvent/listenForWhiteboard
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
+### Remaining
+
+- Full WebRTC signaling migration via RTDB (peer connection logic)
+- Multi-user testing
+- WebSocket gateway removal (after verification)
+
