@@ -18,15 +18,27 @@
 
 ---
 
-## Automated Test Results
+## Automated Test Results (Executed)
 
-| Test | Status | Notes |
-|------|--------|-------|
-| Teacher login | NOT RUN | Requires E2E_TEACHER_EMAIL and E2E_TEACHER_PASSWORD env vars |
-| Student page loads without login | NOT RUN | Requires running dev server |
-| Classroom page renders chat UI | NOT RUN | Requires running dev server + teacher login |
+**Execution Date:** 2026-12-30
+**Command:** `npm run test:e2e`
 
-**Reason:** E2E tests require a running Firebase project with real teacher credentials and a running dev server. These cannot be executed in the current CLI environment without credentials.
+| Test | Status | Result |
+|------|--------|--------|
+| Teacher can log in | SKIPPED | E2E_TEACHER_EMAIL not set |
+| Student page loads without login | SKIPPED | E2E_TEACHER_EMAIL not set |
+| Classroom page renders chat UI | SKIPPED | E2E_TEACHER_EMAIL not set |
+
+**Reason for skip:** `test.skip(!TEACHER_EMAIL || !TEACHER_PASSWORD, ...)` — credentials not provided.
+
+**To run tests:**
+```bash
+$env:E2E_TEACHER_EMAIL = "teacher@example.com"
+$env:E2E_TEACHER_PASSWORD = "password"
+npm run test:e2e
+```
+
+**No test passed. No test failed. All 3 tests were skipped.**
 
 ---
 
