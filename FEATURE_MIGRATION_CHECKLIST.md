@@ -520,3 +520,26 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Shared build: PASS
 - Shared lint: PASS
 
+
+
+---
+
+## Phase 2D: AI Coding Assistant (Completed)
+
+### Features Implemented
+
+- AI Assistant chat panel with conversation history
+- Backend /code/ai-chat endpoint using Gemini
+- Context-aware: language, code, execution errors
+- Clear conversation, loading indicators, error handling
+- Integrated as 'AI Assistant' tab in Code Studio
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
