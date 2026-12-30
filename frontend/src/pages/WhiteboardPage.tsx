@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { getRtdb, ref, set, onValue, off } from '../lib/rtdb';
 import {
   Pen,
   Square,
@@ -86,6 +88,40 @@ export const WhiteboardPage: React.FC = () => {
   const [elements, setElements] = useState<DrawElement[]>([]);
   const [redoStack, setRedoStack] = useState<DrawElement[]>([]);
   const [draft, setDraft] = useState<DrawElement | null>(null);
+
+  // RTDB whiteboard sync (Phase 2F)
+  const [searchParams] = useSearchParams();
+  const roomId = searchParams.get('room');
+  const isRemoteUpdate = useRef(false);
+  useEffect(() => {
+    if (!roomId) return;
+    const db = getRtdb();
+    if (!db) return;
+    const wbRef = ref(db, `classrooms/${roomId}/whiteboardElements`);
+    const unsub = onValue(wbRef, (snap) => {
+      const val = snap.val();
+      if (val && Array.isArray(val)) {
+        isRemoteUpdate.current = true;
+        setElements(val);
+      }
+    });
+    return () => off(wbRef, 'value', unsub);
+  }, [roomId]);
+
+  // Sync local elements to RTDB (debounced)
+  useEffect(() => {
+    if (!roomId || isRemoteUpdate.current) {
+      isRemoteUpdate.current = false;
+      return;
+    }
+    const db = getRtdb();
+    if (!db) return;
+    const timer = setTimeout(() => {
+      const wbRef = ref(db, `classrooms/${roomId}/whiteboardElements`);
+      set(wbRef, elements);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [elements, roomId]);
   const [showStrokeSize, setShowStrokeSize] = useState(false);
   const [textEditingId, setTextEditingId] = useState<string | null>(null);
   const textEditingIdRef = useRef<string | null>(null);
