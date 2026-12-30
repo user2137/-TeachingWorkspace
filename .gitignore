@@ -12,3 +12,7 @@ release/
 *.tsbuildinfo
 
 .vercel
+
+# Playwright
+playwright-report/
+test-results/
