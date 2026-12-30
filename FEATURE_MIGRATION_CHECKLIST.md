@@ -718,3 +718,28 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Refresh/reconnect behavior
 - WebSocket gateway removal (only after full verification)
 
+
+
+---
+
+## Architecture Clarification: Guest-Join Classroom
+
+### Important
+
+Students do NOT log into the main TeachingWorkspace. Only the teacher logs in.
+
+Students join Live Classroom via invitation links as guests (Chrome Incognito, no workspace login).
+
+### Security Implications
+
+- RTDB rules require auth != null for classroom data access
+- Guest users must authenticate (anonymous or token-based) to access RTDB
+- Invitation tokens must be validated before granting classroom access
+- Teacher workspace routes must not be accessible to guests
+- Private project data must not be exposed to guests
+- RTDB rules must NOT allow unrestricted unauthenticated access
+
+### Google Meet Integration
+
+Preserved unchanged. Not replaced or modified.
+

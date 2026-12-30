@@ -33,17 +33,33 @@
 
 **Status: NOT PERFORMED**
 
-The following tests require actual browser sessions with separate teacher and student accounts. These cannot be automated in the current CLI environment:
+The following tests require actual browser sessions. Students must NOT log in to the main TeachingWorkspace. They join via invitation links as guests.
 
+### Guest-Join Architecture
+- Teacher logs in to private workspace (Firebase Auth)
+- Teacher creates/starts a Live Classroom and shares invitation link
+- Student opens link in Chrome Incognito (no workspace login)
+- Student joins as authorized guest using existing guest identity mechanism
+- Guest access is limited to the specific classroom identified by the invitation
+
+### Manual Test Scenarios
 | Test | Status | Notes |
 |------|--------|-------|
-| Test 1: Separate accounts join same classroom | NOT PERFORMED | Requires 2 browsers + 2 Firebase accounts |
-| Test 2: Presence (online/offline/reconnect) | NOT PERFORMED | Requires manual browser testing |
-| Test 3: Chat (bidirectional, no duplicates) | NOT PERFORMED | Requires manual browser testing |
-| Test 4: Whiteboard (draw, clear, erase, sync) | NOT PERFORMED | Requires manual browser testing |
-| Test 5: WebRTC (audio/video, offer/answer/ICE) | NOT PERFORMED | Requires manual browser testing |
-| Test 6: Security (unauthorized access rejection) | NOT PERFORMED | Requires manual browser testing |
-| Test 7: WebSocket cleanup | NOT PERFORMED | Requires verification that no feature depends on gateway |
+| Test 1: Teacher login + classroom creation + share link | NOT PERFORMED | Requires teacher account |
+| Test 2: Student joins via invitation link (no login) | NOT PERFORMED | Requires Chrome Incognito + invitation link |
+| Test 3: Presence (teacher + guest online/offline) | NOT PERFORMED | Requires manual browser testing |
+| Test 4: Chat (bidirectional, no duplicates) | NOT PERFORMED | Requires manual browser testing |
+| Test 5: Whiteboard (draw, clear, erase, sync) | NOT PERFORMED | Requires manual browser testing |
+| Test 6: WebRTC (audio/video, offer/answer/ICE) | NOT PERFORMED | Requires manual browser testing |
+| Test 7: Security (unauthorized/expired link rejection) | NOT PERFORMED | Requires manual browser testing |
+| Test 8: Guest cannot access teacher workspace | NOT PERFORMED | Requires manual browser testing |
+
+### Security Notes
+- RTDB rules require `auth != null` for all classroom data access
+- Guest users must authenticate via Firebase Auth (anonymous or token-based) to access RTDB
+- Invitation tokens should be validated before granting classroom access
+- Teacher workspace routes must not be accessible to guests
+- Private project data must not be exposed to guests
 
 ---
 
