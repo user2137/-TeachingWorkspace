@@ -20,6 +20,7 @@ export function getFirebaseAdmin(): typeof admin {
         privateKey,
       }),
       storageBucket: env.FIREBASE_STORAGE_BUCKET || `${env.FIREBASE_PROJECT_ID}.appspot.com`,
+      databaseURL: 'https://ai-teaching-ws-2026-default-rtdb.asia-southeast1.firebasedatabase.app',
     });
     initialized = true;
   }
