@@ -496,3 +496,27 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Shared build: PASS
 - Shared lint: PASS
 
+
+
+---
+
+## Phase 2C: Code Studio Cloud Persistence and Project Management (Completed)
+
+### Features Implemented
+
+- Debounced autosave (2s after changes)
+- Project create, rename, delete, duplicate
+- ZIP export/import with path safety and size limits
+- Project list with search and recent projects
+- File management (create, rename, delete files)
+- Firestore ownership via teacherUid
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
