@@ -19,7 +19,7 @@ describe('shared schemas', () => {
   it('rejects unsupported languages', () => {
     expect(() =>
       codeExecutionRequestSchema.parse({
-        language: 'ruby',
+        language: 'cobol',
         sourceCode: 'puts 1',
       })
     ).toThrow();
