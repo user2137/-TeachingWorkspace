@@ -654,3 +654,34 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Multi-user testing
 - WebSocket gateway removal (after verification)
 
+
+
+---
+
+## Phase 2F: WebRTC Signaling Migration to RTDB (Completed)
+
+### Implemented
+
+- WebRTC offer/answer/ICE exchange migrated to RTDB signaling
+- onicecandidate now uses rtdb.sendSignal
+- Offer creation uses rtdb.sendSignal
+- RTDB signaling listener connected to RTCPeerConnection logic
+- Chat duplication fixed: RTDB primary, WebSocket fallback only
+- createPeerConnectionRef ref for cross-effect access
+- Build and lint pass
+
+### Remaining
+
+- Multi-user manual testing (chat, presence, whiteboard, WebRTC)
+- Whiteboard event wiring to RTDB (listen/send)
+- WebSocket gateway removal (after verification)
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
