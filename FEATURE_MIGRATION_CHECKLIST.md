@@ -543,3 +543,33 @@ Proceed to Phase 2 (Code Studio Upgrade) when ready.
 - Shared build: PASS
 - Shared lint: PASS
 
+
+
+---
+
+## Phase 2E: Live Classroom Real-Time Migration (Foundational)
+
+### Completed
+
+- Added getRealtimeDb() to backend Firebase config
+- Created database.rules.json with classroom presence/chat/signaling/whiteboard rules
+- Updated firebase.json to include database rules
+- RTDB instance needs to be created in Firebase Console before rules can be deployed
+
+### Pending (requires RTDB instance creation)
+
+- Full WebSocket-to-RTDB migration of classroom signaling
+- Real-time chat and presence via RTDB
+- Whiteboard synchronization via RTDB
+- WebRTC signaling via RTDB
+- Multi-user classroom testing
+
+### Build and Lint Status
+
+- Frontend build: PASS
+- Frontend lint: PASS
+- Backend build: PASS
+- Backend lint: PASS
+- Shared build: PASS
+- Shared lint: PASS
+
