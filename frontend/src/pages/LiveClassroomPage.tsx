@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getApiBaseUrl, getAuthToken } from '../lib/api';
+import { useClassroomRtdb } from '../hooks/useClassroomRtdb';
 
 const DEFAULT_MEET_URL = 'https://meet.google.com/';
 const ICE_SERVERS: RTCIceServer[] = [
@@ -164,6 +165,22 @@ const WebRtcClassroomView: React.FC = () => {
   const [peers, setPeers] = useState<Record<string, RemotePeer>>({});
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
+
+  // RTDB classroom integration (Phase 2F)
+  const rtdbPeerId = firebaseUser?.uid ? `${firebaseUser.uid}_${Math.random().toString(36).slice(2, 8)}` : null;
+  const rtdb = useClassroomRtdb(
+    activeRoom,
+    rtdbPeerId,
+    firebaseUser?.displayName || userRecord?.displayName || 'Anonymous',
+    role
+  );
+
+  // Sync RTDB chat messages to local state
+  useEffect(() => {
+    if (rtdb.chatMessages.length > 0) {
+      setChatMessages(rtdb.chatMessages as any);
+    }
+  }, [rtdb.chatMessages]);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -456,14 +473,19 @@ const WebRtcClassroomView: React.FC = () => {
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
     const text = chatInput.trim();
-    if (!text || !activeRoom || wsRef.current?.readyState !== WebSocket.OPEN) return;
-    wsRef.current.send(
-      JSON.stringify({
-        type: 'CHAT',
-        roomId: activeRoom,
-        text,
-      })
-    );
+    if (!text || !activeRoom) return;
+    // Send via RTDB (Phase 2F)
+    rtdb.sendChat(text);
+    // Also send via WebSocket if available (backward compat)
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'CHAT',
+          roomId: activeRoom,
+          text,
+        })
+      );
+    }
     setChatInput('');
   };
 
