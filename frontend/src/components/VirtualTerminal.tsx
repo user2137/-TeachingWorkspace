@@ -12,9 +12,16 @@ interface VirtualTerminalProps {
   clearOutput?: () => void;
 }
 
+type LineType = 'prompt' | 'output' | 'error' | 'system';
+
+interface RenderedLine {
+  id: number;
+  type: LineType;
+  text: string;
+}
+
 export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
   theme,
-  height = 250,
   externalLines = [],
   onExternalClear,
   writeOutput,
@@ -22,43 +29,52 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
   writeSystem,
   clearOutput,
 }) => {
-  const [lines, setLines] = useState<string[]>([
-    'TeachingWorkspace Virtual Terminal (browser-based)',
-    'Type "help" for available commands.',
-    '',
+  const [lines, setLines] = useState<RenderedLine[]>([
+    { id: 0, type: 'system', text: 'TeachingWorkspace Virtual Terminal (browser-based)' },
+    { id: 1, type: 'system', text: 'Type "help" for available commands.' },
+    { id: 2, type: 'system', text: '' },
   ]);
-  const [externalOutput, setExternalOutput] = useState<string[]>([]);
+  const [externalOutput, setExternalOutput] = useState<RenderedLine[]>([]);
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [userScrolled, setUserScrolled] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const nextLineId = useRef(3);
+  const isAtBottomRef = useRef(true);
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [lines, externalOutput]);
+  const isDark = theme === 'dark';
 
-  // Handle external clear signal
   useEffect(() => {
     if (onExternalClear) {
       setExternalOutput([]);
     }
   }, [onExternalClear]);
 
-  // Expose write methods to window for external access
   useEffect(() => {
     if (writeOutput || writeError || writeSystem || clearOutput) {
       (window as any).__virtualTerminal = {
         writeOutput: (text: string) => {
-          setExternalOutput((prev) => [...prev, text]);
+          const lines = text.split('\n').filter((l) => l.length > 0);
+          setExternalOutput((prev) => [
+            ...prev,
+            ...lines.map((l) => ({ id: nextLineId.current++, type: 'output' as LineType, text: l })),
+          ]);
         },
         writeError: (text: string) => {
-          setExternalOutput((prev) => [...prev, text]);
+          const lines = text.split('\n').filter((l) => l.length > 0);
+          setExternalOutput((prev) => [
+            ...prev,
+            ...lines.map((l) => ({ id: nextLineId.current++, type: 'error' as LineType, text: l })),
+          ]);
         },
         writeSystem: (text: string) => {
-          setExternalOutput((prev) => [...prev, text]);
+          const lines = text.split('\n').filter((l) => l.length > 0);
+          setExternalOutput((prev) => [
+            ...prev,
+            ...lines.map((l) => ({ id: nextLineId.current++, type: 'system' as LineType, text: l })),
+          ]);
         },
         clearOutput: () => {
           setExternalOutput([]);
@@ -74,7 +90,10 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
     const cmd = input.trim();
     if (!cmd) return;
 
-    setLines((prev) => [...prev, `$ ${cmd}`]);
+    setLines((prev) => [
+      ...prev,
+      { id: nextLineId.current++, type: 'prompt', text: `$ ${cmd}` },
+    ]);
     setHistory((prev) => [...prev, cmd]);
     setHistoryIndex(-1);
     setInput('');
@@ -88,10 +107,18 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
     }
 
     if (result.output) {
-      setLines((prev) => [...prev, ...result.output.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''))]);
+      const outLines = result.output.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''));
+      setLines((prev) => [
+        ...prev,
+        ...outLines.map((l) => ({ id: nextLineId.current++, type: 'output' as LineType, text: l })),
+      ]);
     }
     if (result.error) {
-      setLines((prev) => [...prev, ...result.error!.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''))]);
+      const errLines = result.error!.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''));
+      setLines((prev) => [
+        ...prev,
+        ...errLines.map((l) => ({ id: nextLineId.current++, type: 'error' as LineType, text: l })),
+      ]);
     }
   }, [input]);
 
@@ -121,7 +148,6 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
         }
       } else if (e.key === 'Tab') {
         e.preventDefault();
-        // Simple tab completion for file names
         const vfs = (window as any).__vfs;
         if (vfs) {
           const parts = input.split(/\s+/);
@@ -138,22 +164,62 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
     [handleSubmit, history, historyIndex, input]
   );
 
-  const isDark = theme === 'dark';
+  // Track whether user is at the bottom for auto-scroll behavior
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    isAtBottomRef.current = atBottom;
+    setUserScrolled(!atBottom);
+  }, []);
+
+  // Auto-scroll to bottom when new output arrives and user was at bottom
+  useEffect(() => {
+    if (isAtBottomRef.current) {
+      const el = scrollRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+  }, [lines, externalOutput]);
+
+  const lineColor = (type: LineType) => {
+    if (isDark) {
+      switch (type) {
+        case 'prompt': return 'text-emerald-400';
+        case 'output': return 'text-slate-300';
+        case 'error': return 'text-rose-400';
+        case 'system': return 'text-slate-500';
+      }
+    }
+    switch (type) {
+      case 'prompt': return 'text-emerald-600';
+      case 'output': return 'text-slate-700';
+      case 'error': return 'text-rose-700';
+      case 'system': return 'text-slate-500';
+    }
+  };
 
   return (
     <div
-      className={`flex flex-col font-mono text-xs ${isDark ? 'bg-slate-900 text-slate-200' : 'bg-slate-50 text-slate-800'}`}
-      style={{ height }}
+      className={`flex flex-col overflow-hidden min-h-0 font-mono text-xs ${isDark ? 'bg-slate-900 text-slate-200' : 'bg-slate-50 text-slate-800'}`}
       onClick={() => inputRef.current?.focus()}
     >
-      <div ref={scrollRef} className="flex-1 overflow-auto p-2 space-y-0.5">
-        {[...lines, ...externalOutput].map((line, i) => (
-          <div key={i} className="whitespace-pre-wrap break-all">
-            {line}
+      <div
+        ref={scrollRef}
+        className="flex-1 min-h-0 overflow-auto p-2 space-y-1"
+        onScroll={handleScroll}
+      >
+        {[...lines, ...externalOutput].map((line) => (
+          <div
+            key={line.id}
+            className={`whitespace-pre-wrap break-words leading-relaxed ${lineColor(line.type)}`}
+          >
+            {line.text}
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-1 border-t border-slate-200 dark:border-slate-700 px-2 py-1">
+      <div className="flex items-center gap-1 border-t border-slate-200 dark:border-slate-700 px-2 py-1.5 bg-slate-50/50 dark:bg-slate-900/50">
         <span className="text-emerald-500">$</span>
         <input
           ref={inputRef}

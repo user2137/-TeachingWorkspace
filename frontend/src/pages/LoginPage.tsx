@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { GraduationCap, Video, Code2, Sparkles, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Video, Code2, Sparkles, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { isFirebaseClientConfigured } from '../lib/firebase';
 
 export const LoginPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const { signInWithGoogle, authError } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
 
@@ -16,46 +18,48 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const returnTo = searchParams.get('returnTo') || '/';
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
-        <div className="flex items-center justify-center gap-3 mb-6">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-            <GraduationCap className="h-6 w-6" />
+    <div className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md">
+        <div className="flex items-center gap-2 mb-6">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+            <Video className="h-5 w-5" />
           </div>
-          <div>
+          <div className="flex flex-col leading-tight">
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              AI Teaching Workspace
+              TeachingWorkspace
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Intelligent Lecture &amp; Coding Platform
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Teacher workspace sign-in
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Sign in to your teaching workspace
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-1">
+            Sign in to your workspace
           </h2>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            Use your Google account to access scheduled Google Meet lectures, the Code Studio, and automated AI lecture notes.
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Use your Google account to access your lectures, notes, and Code Studio.
           </p>
 
           {!isFirebaseClientConfigured && (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300 flex gap-2.5">
+            <div className="mb-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-700 flex gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">Firebase Client Config Required</p>
-                <p className="mt-0.5">
-                  Copy <code className="font-mono">frontend/.env.example</code> to{' '}
-                  <code className="font-mono">frontend/.env</code> and add your Firebase Web App credentials to enable Google sign-in.
+                <p className="mt-0.5 leading-snug">
+                  Copy <code className="font-mono text-[10px]">frontend/.env.example</code> to{' '}
+                  <code className="font-mono text-[10px]">frontend/.env</code> and add your Firebase Web App credentials.
                 </p>
               </div>
             </div>
           )}
 
           {authError && (
-            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <div className="mb-4 rounded-lg border border-rose-100 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-600">
               {authError}
             </div>
           )}
@@ -63,9 +67,9 @@ export const LoginPage: React.FC = () => {
           <button
             onClick={handleLogin}
             disabled={signingIn || !isFirebaseClientConfigured}
-            className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-3 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-100 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
                 d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -86,25 +90,29 @@ export const LoginPage: React.FC = () => {
             {signingIn ? 'Signing in...' : 'Continue with Google'}
           </button>
 
-          <div className="mt-6 space-y-3 border-t border-slate-200 dark:border-slate-800 pt-5 text-xs text-slate-600 dark:text-slate-400">
-            <div className="flex items-start gap-2.5">
-              <Video className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-              <span>Keep your existing Google Classroom &amp; Google Meet workflow intact.</span>
+          <div className="mt-6 space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4 text-xs text-slate-500 dark:text-slate-500">
+            <div className="flex items-start gap-2">
+              <Video className="h-4 w-4 shrink-0 mt-0.5 text-slate-600 dark:text-slate-400" />
+              <span className="leading-snug">Keep your existing Google Classroom &amp; Google Meet workflow.</span>
             </div>
-            <div className="flex items-start gap-2.5">
-              <Code2 className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-              <span>Live Monaco Code Studio with isolated Judge0 execution.</span>
+            <div className="flex items-start gap-2">
+              <Code2 className="h-4 w-4 shrink-0 mt-0.5 text-slate-600 dark:text-slate-400" />
+              <span className="leading-snug">Live Monaco Code Studio with isolated execution.</span>
             </div>
-            <div className="flex items-start gap-2.5">
-              <Sparkles className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-              <span>Automatic structured lecture notes, A4 PDFs, and student share links.</span>
+            <div className="flex items-start gap-2">
+              <Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-slate-600 dark:text-slate-400" />
+              <span className="leading-snug">Automatic structured lecture notes and A4 PDFs.</span>
             </div>
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>Strict OAuth scopes &amp; server-side token protection.</span>
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="leading-snug">Strict OAuth scopes &amp; server-side token protection.</span>
             </div>
           </div>
         </div>
+
+        <p className="mt-4 text-xs text-center text-slate-500 dark:text-slate-500">
+          Return to: <span className="text-indigo-600 dark:text-indigo-400 hover:underline">{returnTo}</span>
+        </p>
       </div>
     </div>
   );

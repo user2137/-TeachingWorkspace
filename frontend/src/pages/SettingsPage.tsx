@@ -68,24 +68,25 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
           Workspace Settings
         </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-slate-500 dark:text-slate-500">
           Configure institution branding for PDFs, default AI note language, and inspect backend service health.
         </p>
       </div>
 
       {isAuthBypassed && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300 flex items-start gap-2.5">
-          <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
+        <div className="rounded-lg border border-amber-100 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-700 flex items-start gap-2">
+          <ShieldCheck className="h-3 w-3 shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold">Development Auth Bypass Active</p>
-            <p className="mt-0.5">
-              Login credentials are temporarily disabled (<code className="font-mono">VITE_TEMP_BYPASS_AUTH=true</code> /{' '}
-              <code className="font-mono">TEMP_BYPASS_AUTH=true</code>) so you can preview the UI and configure integrations first. Set both to <code className="font-mono">false</code> when ready to enforce Google Sign-In.
+            <p className="mt-0.5 text-[10px]">
+              Login credentials are temporarily disabled. Set{' '}
+              <code className="font-mono text-[10px]">VITE_TEMP_BYPASS_AUTH=false</code> and{' '}
+              <code className="font-mono text-[10px]">TEMP_BYPASS_AUTH=false</code> to enforce Google Sign-In.
             </p>
           </div>
         </div>
@@ -93,23 +94,23 @@ export const SettingsPage: React.FC = () => {
 
       <form
         onSubmit={handleSave}
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Institution / Class Name (shown on PDF Page 1)
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-500 mb-1">
+              Institution / Class Name
             </label>
             <input
               type="text"
               value={institutionName}
               onChange={(e) => setInstitutionName(e.target.value)}
               placeholder="e.g., Department of Computer Science"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 dark:focus:border-indigo-400"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-500 mb-1">
               Department
             </label>
             <input
@@ -117,13 +118,13 @@ export const SettingsPage: React.FC = () => {
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
               placeholder="e.g., B.Tech CSE"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 dark:focus:border-indigo-400"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-500 mb-1">
             Subjects Taught (comma-separated)
           </label>
           <input
@@ -131,42 +132,42 @@ export const SettingsPage: React.FC = () => {
             value={subjectsText}
             onChange={(e) => setSubjectsText(e.target.value)}
             placeholder="Data Structures, Algorithms, Operating Systems"
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 dark:focus:border-indigo-400"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-500 mb-1">
             Default AI Notes Output Language
           </label>
           <select
             value={defaultNotesLanguage}
             onChange={(e) => setDefaultNotesLanguage(e.target.value as 'en' | 'hi')}
-            className="w-full sm:w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"
+            className="w-full sm:w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 dark:focus:border-indigo-400"
           >
             <option value="en">Professional English</option>
-            <option value="hi">Hindi (Technical terms in English)</option>
+            <option value="hi">Hindi (technical terms in English)</option>
           </select>
         </div>
 
-        <div className="space-y-2 pt-2">
-          <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+        <div className="space-y-2 pt-1">
+          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-500 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoGenerateNotes}
               onChange={(e) => setAutoGenerateNotes(e.target.checked)}
-              className="rounded border-slate-300 text-indigo-600"
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:text-slate-400"
             />
-            Automatically queue AI notes generation after lecture ends
+            Auto-generate AI notes after lecture
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-500 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoUploadToDrive}
               onChange={(e) => setAutoUploadToDrive(e.target.checked)}
-              className="rounded border-slate-300 text-indigo-600"
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:text-slate-400"
             />
-            Automatically back up generated PDFs to Google Drive
+            Auto-backup PDFs to Google Drive
           </label>
         </div>
 
@@ -181,41 +182,44 @@ export const SettingsPage: React.FC = () => {
           disabled={saving}
           className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
-          <Save className="h-3.5 w-3.5" />
-          {saving ? 'Saving...' : 'Save Preferences'}
+          <Save className="h-3 w-3" />
+          {saving ? 'Saving…' : 'Save Preferences'}
         </button>
       </form>
 
       {/* Backend Service Status */}
       {health && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
-            Live Backend Service Status
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <ShieldCheck className="h-3 w-3 text-slate-500 dark:text-slate-500 shrink-0" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Backend Service Status
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             {[
               { label: 'Firebase Admin', ok: health.services.firebaseConfigured },
               { label: 'Google OAuth', ok: health.services.googleOAuthConfigured },
-              { label: 'Gemini AI API', ok: health.services.geminiConfigured },
-              { label: 'Whisper Fallback', ok: health.services.whisperConfigured },
-              { label: 'Judge0 Sandbox', ok: health.services.judge0Reachable },
+              { label: 'Gemini AI', ok: health.services.geminiConfigured },
+              { label: 'Whisper', ok: health.services.whisperConfigured },
+              { label: 'Judge0', ok: health.services.judge0Reachable },
             ].map((item) => (
               <div
                 key={item.label}
-                className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2"
+                className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 bg-white dark:bg-slate-800/50"
               >
                 <span>{item.label}</span>
                 <span
-                  className={`font-semibold ${
-                    item.ok ? 'text-emerald-600' : 'text-amber-600'
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                    item.ok ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
                   }`}
                 >
-                  {item.ok ? 'Ready' : 'Not Configured'}
+                  {item.ok ? 'Ready' : 'Offline'}
                 </span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
