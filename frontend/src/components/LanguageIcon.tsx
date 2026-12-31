@@ -124,5 +124,62 @@ export const LanguageIcon: React.FC<{
           />
         </svg>
       );
+    case 'php':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect width="20" height="20" x="2" y="2" rx="2" fill="#777BB3" />
+          <path
+            fill="#FFFFFF"
+            d="M12 6l2 3H10zM7 10h10v2H7zM7 14h10v2H7zM4 18h16v2H4z"
+          />
+        </svg>
+      );
+    case 'ruby':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="#CC342D" />
+          <text
+            x="12"
+            y="16"
+            textAnchor="middle"
+            fill="#FFFFFF"
+            fontSize="10"
+            fontWeight="bold"
+            fontFamily="sans-serif"
+          >
+            Rb
+          </text>
+        </svg>
+      );
+    case 'json':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect width="20" height="20" x="2" y="2" rx="2" fill="#292929" />
+          <path
+            fill="#FFFFFF"
+            d="M6 6h2v2H6zM6 10h2v2H6zM10 6h2v2h-2zM10 10h2v2h-2zM14 6h2v2h-2zM14 10h2v2h-2zM6 14h2v2H6zM10 14h2v2h-2zM14 14h2v2h-2z"
+          />
+        </svg>
+      );
+    case 'xml':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect width="20" height="20" x="2" y="2" rx="2" fill="#0060AC" />
+          <path
+            fill="#FFFFFF"
+            d="M12 6l2 3H10zM7 10h10v2H7zM7 14h10v2H7zM4 18h16v2H4z"
+          />
+        </svg>
+      );
+    case 'markdown':
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect width="20" height="20" x="2" y="2" rx="2" fill="#000000" />
+          <path
+            fill="#FFFFFF"
+            d="M6 6h4v2H6zM6 10h4v2H6zM12 6h4v2h-4zM12 10h4v2h-4zM6 14h12v2H6zM6 18h12v2H6z"
+          />
+        </svg>
+      );
   }
 };

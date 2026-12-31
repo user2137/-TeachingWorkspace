@@ -720,7 +720,6 @@ setTextEditingScreenPos(null);
   const eraserBtnRef = useRef<HTMLButtonElement>(null);
 
   const TOOL_ITEMS: Array<{ id: Tool; icon: React.ElementType; label: string }> = [
-    { id: 'select', icon: Move, label: 'Select & Move' },
     { id: 'pen', icon: Pen, label: 'Pen' },
     { id: 'line', icon: Minus, label: 'Line' },
     { id: 'rect', icon: Square, label: 'Rectangle' },
@@ -907,16 +906,6 @@ setTextEditingScreenPos(null);
               style={{ backgroundColor: c }}
             />
           ))}
-
-          <input
-            type="range"
-            min={1}
-            max={12}
-            value={lineWidth}
-            onChange={(e) => setLineWidth(Number(e.target.value))}
-            className="w-16 ml-1"
-            title="Stroke width"
-          />
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -1046,8 +1035,8 @@ setTextEditingScreenPos(null);
             onMouseMove={handlePointerMove}
             onMouseUp={handlePointerUp}
             onDoubleClick={() => setTextEditingId(null)}
-            className="absolute inset-0 w-full h-full cursor-crosshair"
-            style={{ cursor: tool === 'text' ? 'crosshair' : 'crosshair' }}
+            className="absolute inset-0 w-full h-full"
+            style={{ cursor: 'default' }}
           />
           {textEditingId && textEditingPos && (
             <div

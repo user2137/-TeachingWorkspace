@@ -210,14 +210,20 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
         className="flex-1 min-h-0 overflow-auto p-2 space-y-1"
         onScroll={handleScroll}
       >
-        {[...lines, ...externalOutput].map((line) => (
-          <div
-            key={line.id}
-            className={`whitespace-pre-wrap break-words leading-relaxed ${lineColor(line.type)}`}
-          >
-            {line.text}
-          </div>
-        ))}
+{[...lines, ...externalOutput, ...((externalLines || []).flatMap((t, i) =>
+  t.split('\n').filter((l) => l.length > 0).map((l, j) => ({
+    id: 100000 + i * 1000 + j,
+    type: 'output' as LineType,
+    text: l,
+  }))
+))].map((line) => (
+  <div
+    key={line.id}
+    className={`whitespace-pre-wrap break-words leading-relaxed ${lineColor(line.type)}`}
+  >
+    {line.text}
+  </div>
+))}
       </div>
       <div className="flex items-center gap-1 border-t border-slate-200 dark:border-slate-700 px-2 py-1.5 bg-slate-50/50 dark:bg-slate-900/50">
         <span className="text-emerald-500">$</span>

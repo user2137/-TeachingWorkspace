@@ -222,13 +222,13 @@ codeRouter.post('/projects', requireAuth, async (req, res, next) => {
       const project: CodeProject = {
         id,
         teacherUid: req.user!.uid,
-        meetingId: parsed.meetingId,
         title: parsed.title,
         description: parsed.description,
         language: parsed.language,
         files: parsed.files,
         activeFileName: parsed.activeFileName,
         stdin: parsed.stdin,
+        ...(parsed.meetingId ? { meetingId: parsed.meetingId } : {}),
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
       };
@@ -251,13 +251,13 @@ codeRouter.post('/projects', requireAuth, async (req, res, next) => {
     const project: CodeProject = {
       id,
       teacherUid: req.user!.uid,
-      meetingId: parsed.meetingId,
       title: parsed.title,
       description: parsed.description,
       language: parsed.language,
       files: parsed.files,
       activeFileName: parsed.activeFileName,
       stdin: parsed.stdin,
+      ...(parsed.meetingId ? { meetingId: parsed.meetingId } : {}),
       createdAt: existingSnap.exists
         ? (existingSnap.data() as CodeProject).createdAt
         : now,

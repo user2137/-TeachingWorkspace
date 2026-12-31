@@ -43,11 +43,11 @@ whiteboardsRouter.post('/', requireAuth, async (req, res, next) => {
     const record: WhiteboardRecord = {
       id,
       teacherUid: req.user!.uid,
-      meetingId: parsed.meetingId,
       title: parsed.title,
       background: parsed.background,
       elementsJson: parsed.elementsJson,
       thumbnailDataUrl: parsed.thumbnailDataUrl,
+      ...(parsed.meetingId ? { meetingId: parsed.meetingId } : {}),
       createdAt: existingSnap.exists
         ? (existingSnap.data() as WhiteboardRecord).createdAt
         : now,

@@ -12,16 +12,13 @@ import { PdfsPage } from './pages/PdfsPage';
 import { WhiteboardPage } from './pages/WhiteboardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SharedViewerPage } from './pages/SharedViewerPage';
+import { PageLoader } from './components/ui/PageLoader';
 
 const ProtectedRoutes: React.FC = () => {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
-        Loading workspace...
-      </div>
-    );
+    return <PageLoader message="Loading workspace…" />;
   }
 
   return (

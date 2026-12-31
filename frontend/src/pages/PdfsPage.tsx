@@ -11,10 +11,13 @@ import {
 } from 'lucide-react';
 import { GeneratedPdfRecord } from '@teaching-workspace/shared';
 import { apiRequest, getApiBaseUrl, getAuthToken } from '../lib/api';
+import { Skeleton, SkeletonText, SkeletonCard } from '../components/ui/Skeleton';
+import { PageError } from '../components/ui/PageLoader';
 
 export const PdfsPage: React.FC = () => {
   const [pdfs, setPdfs] = useState<GeneratedPdfRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string>('');
   const [previewMode, setPreviewMode] = useState<'normal' | 'fullscreen' | 'minimized'>('normal');
@@ -25,14 +28,19 @@ export const PdfsPage: React.FC = () => {
 
   const loadPdfs = async () => {
     setLoading(true);
+    setDataError(null);
     try {
       const res = await apiRequest<{ pdfs: GeneratedPdfRecord[] }>('/pdfs');
       setPdfs(res.pdfs);
-    } catch {
-      // Handled gracefully
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Failed to load PDFs.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRetry = () => {
+    loadPdfs();
   };
 
   useEffect(() => {
@@ -163,8 +171,41 @@ export const PdfsPage: React.FC = () => {
         onChange={handleFileSelect}
       />
 
+      {dataError && (
+        <PageError message={dataError} onRetry={handleRetry} />
+      )}
+
       {loading ? (
-        <p className="text-xs text-slate-500">Loading…</p>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Page heading skeleton */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-6 w-6" rounded="full" />
+              <div className="flex-1">
+                <Skeleton width="40%" height="1.5em" />
+                <Skeleton width="50%" height="1em" className="mt-1" />
+              </div>
+            </div>
+          </div>
+
+          {/* Upload/create controls skeleton */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <Skeleton width="100%" height="1em" className="mb-2" />
+              <Skeleton width="60%" height="1em" />
+            </div>
+            <div className="flex items-center gap-2">
+              <Skeleton width="48" height="3rem" />
+            </div>
+          </div>
+
+          {/* PDF document list skeleton */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <SkeletonCard key={i} className="h-48 flex flex-col gap-4" />
+            ))}
+          </div>
+        </div>
       ) : pdfs.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-10 text-center">
           <FileText className="mx-auto h-8 w-8 text-slate-400" />

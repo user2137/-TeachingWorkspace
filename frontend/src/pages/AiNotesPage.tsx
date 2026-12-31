@@ -35,6 +35,8 @@ import {
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import jsPDF from 'jspdf';
+import { Skeleton, SkeletonText, SkeletonCard } from '../components/ui/Skeleton';
+import { PageLoader, PageError } from '../components/ui/PageLoader';
 
 type SessionState = 'setup' | 'live' | 'completed';
 type RecordingState = 'idle' | 'recording' | 'paused' | 'stopping' | 'error';
@@ -110,8 +112,14 @@ export const AiNotesPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  // ---- Data loading states ----
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+
   // ---- Load meetings and existing notes ----
   const loadData = useCallback(async () => {
+    setDataLoading(true);
+    setDataError(null);
     try {
       const [meetRes, notesRes] = await Promise.all([
         apiRequest<{ meetings: MeetingSession[] }>('/meetings'),
@@ -122,10 +130,16 @@ export const AiNotesPage: React.FC = () => {
       if (!selectedMeetingId && meetRes.meetings.length > 0) {
         setSelectedMeetingId(meetRes.meetings[0].id);
       }
-    } catch {
-      // Handled gracefully
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Failed to load data.');
+    } finally {
+      setDataLoading(false);
     }
   }, [selectedMeetingId]);
+
+  const handleRetry = () => {
+    loadData();
+  };
 
   useEffect(() => {
     loadData();
@@ -555,6 +569,70 @@ export const AiNotesPage: React.FC = () => {
   const actionItems = activeNote
     ? activeNote.assignments.map((a) => ({ question: a.question, dueDate: a.dueDate }))
     : [];
+
+  // ---- Data loading / error states ----
+  if (dataLoading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Page heading skeleton */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-6 w-6" rounded="full" />
+            <div className="flex-1">
+              <Skeleton width="60%" height="1.5em" />
+              <Skeleton width="40%" height="1em" className="mt-1" />
+            </div>
+          </div>
+          <SkeletonText lines={1} />
+        </div>
+
+        {/* Session setup controls skeleton */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Skeleton className="h-4 w-4" rounded="full" />
+            <Skeleton width="40%" height="1em" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <Skeleton width="100%" height="1em" className="mb-2" />
+              <Skeleton width="100%" height="3rem" />
+            </div>
+            <div>
+              <Skeleton width="100%" height="1em" className="mb-2" />
+              <Skeleton width="100%" height="3rem" />
+            </div>
+            <div className="lg:col-span-2">
+              <Skeleton width="100%" height="1em" className="mb-2" />
+              <Skeleton width="100%" height="3rem" />
+              <Skeleton width="100%" height="1em" className="mt-2 text-xs" />
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <Skeleton width="100%" sm:w-72 height="3rem" />
+            <Skeleton width="48" height="3rem" />
+          </div>
+        </section>
+
+        {/* Previous sessions section skeleton */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Skeleton className="h-4 w-4" rounded="full" />
+            <Skeleton width="50%" height="1em" />
+          </div>
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <SkeletonCard key={i} className="h-20" />
+            ))}
+          </div>
+        </section>
+      </div>
+    );
+  }
+  if (dataError) {
+    return <PageError message={dataError} onRetry={handleRetry} />;
+  }
 
   // ---- Render: Setup State ----
   if (sessionState === 'setup') {
