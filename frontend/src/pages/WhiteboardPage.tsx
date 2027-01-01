@@ -14,18 +14,33 @@ import {
   Download,
   Save,
   Trash2,
-  Move,
+  MousePointer,
+  Triangle,
+  ArrowUpRight,
+  FolderOpen,
+  Printer,
+  PaintBucket,
 } from 'lucide-react';
-import { MeetingSession, WhiteboardRecord } from '@teaching-workspace/shared';
+import { WhiteboardRecord } from '@teaching-workspace/shared';
 import { apiRequest } from '../lib/api';
 
-type Tool = 'pen' | 'line' | 'rect' | 'circle' | 'text' | 'eraser' | 'select';
+type Tool =
+  | 'select'
+  | 'pen'
+  | 'eraser'
+  | 'text'
+  | 'line'
+  | 'arrow'
+  | 'rect'
+  | 'circle'
+  | 'triangle';
 
 interface DrawElement {
   id: string;
   tool: Tool;
   color: string;
   lineWidth: number;
+  filled?: boolean;
   fontSize?: number;
   width?: number;
   height?: number;
@@ -37,13 +52,45 @@ interface DrawElement {
   text?: string;
 }
 
-const COLORS = ['#0f172a', '#4f46e5', '#059669', '#dc2626', '#d97706', '#0284c7'];
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'start' | 'end';
 
-const DEFAULT_TEXT_FONT_SIZE = 26;
-const DEFAULT_TEXT_WIDTH = 360;
-const DEFAULT_TEXT_HEIGHT = 120;
-const MIN_TEXT_WIDTH = 180;
-const MIN_TEXT_HEIGHT = 80;
+// Classic 2-row Windows Paint palette (16 swatches)
+const PAINT_PALETTE = [
+  '#000000',
+  '#7f7f7f',
+  '#880015',
+  '#ed1c24',
+  '#ff7f27',
+  '#fff200',
+  '#22b14c',
+  '#00a2e8',
+  '#ffffff',
+  '#c3c3c3',
+  '#b97a57',
+  '#ffaec9',
+  '#ffc90e',
+  '#efe4b0',
+  '#b5e61d',
+  '#3f48cc',
+];
+
+const PEN_SIZES = [2, 4, 8, 14];
+const ERASER_SIZES = [12, 20, 32, 48];
+const DEFAULT_TEXT_FONT_SIZE = 24;
+const DEFAULT_TEXT_WIDTH = 340;
+const DEFAULT_TEXT_HEIGHT = 110;
+const MIN_TEXT_WIDTH = 160;
+const MIN_TEXT_HEIGHT = 70;
+
+function isShapeTool(tool: Tool): boolean {
+  return (
+    tool === 'line' ||
+    tool === 'arrow' ||
+    tool === 'rect' ||
+    tool === 'circle' ||
+    tool === 'triangle'
+  );
+}
 
 function wrapCanvasLines(
   ctx: CanvasRenderingContext2D,
@@ -73,26 +120,225 @@ function wrapCanvasLines(
   return result;
 }
 
+function getElementBounds(el: DrawElement): { x: number; y: number; w: number; h: number } | null {
+  if (el.tool === 'text' && el.x1 !== undefined && el.y1 !== undefined) {
+    return {
+      x: el.x1,
+      y: el.y1,
+      w: el.width ?? DEFAULT_TEXT_WIDTH,
+      h: el.height ?? DEFAULT_TEXT_HEIGHT,
+    };
+  }
+  if (
+    (el.tool === 'rect' || el.tool === 'circle' || el.tool === 'triangle' || el.tool === 'line' || el.tool === 'arrow') &&
+    el.x1 !== undefined &&
+    el.y1 !== undefined &&
+    el.x2 !== undefined &&
+    el.y2 !== undefined
+  ) {
+    const minX = Math.min(el.x1, el.x2);
+    const minY = Math.min(el.y1, el.y2);
+    const maxX = Math.max(el.x1, el.x2);
+    const maxY = Math.max(el.y1, el.y2);
+    return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  }
+  if ((el.tool === 'pen' || el.tool === 'eraser') && el.points && el.points.length > 0) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of el.points) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  }
+  return null;
+}
+
+function pointNearSegment(
+  p: { x: number; y: number },
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  tolerance = 10
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(p.x - x1, p.y - y1) <= tolerance;
+  const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / lenSq));
+  return Math.hypot(p.x - (x1 + t * dx), p.y - (y1 + t * dy)) <= tolerance;
+}
+
+function hitTestElement(el: DrawElement, pt: { x: number; y: number }, includePen: boolean): boolean {
+  if (el.tool === 'line' || el.tool === 'arrow') {
+    if (el.x1 === undefined || el.y1 === undefined || el.x2 === undefined || el.y2 === undefined) {
+      return false;
+    }
+    return pointNearSegment(pt, el.x1, el.y1, el.x2, el.y2, 10);
+  }
+  if (el.tool === 'rect' || el.tool === 'circle' || el.tool === 'triangle' || el.tool === 'text') {
+    const b = getElementBounds(el);
+    if (!b) return false;
+    return pt.x >= b.x - 6 && pt.x <= b.x + b.w + 6 && pt.y >= b.y - 6 && pt.y <= b.y + b.h + 6;
+  }
+  if (includePen && el.tool === 'pen' && el.points?.length) {
+    return el.points.some((sp) => Math.hypot(sp.x - pt.x, sp.y - pt.y) <= 10);
+  }
+  return false;
+}
+
+function drawElementOnCanvas(ctx: CanvasRenderingContext2D, el: DrawElement) {
+  ctx.save();
+  ctx.strokeStyle = el.color;
+  ctx.fillStyle = el.color;
+  ctx.lineWidth = el.lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (el.tool === 'eraser' && el.points && el.points.length > 0) {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.moveTo(el.points[0].x, el.points[0].y);
+    for (let i = 1; i < el.points.length; i++) {
+      ctx.lineTo(el.points[i].x, el.points[i].y);
+    }
+    ctx.stroke();
+  } else if (el.tool === 'pen' && el.points && el.points.length > 0) {
+    ctx.beginPath();
+    if (el.points.length === 1) {
+      ctx.arc(el.points[0].x, el.points[0].y, el.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.moveTo(el.points[0].x, el.points[0].y);
+      for (let i = 1; i < el.points.length; i++) {
+        ctx.lineTo(el.points[i].x, el.points[i].y);
+      }
+      ctx.stroke();
+    }
+  } else if (el.tool === 'line' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
+    ctx.beginPath();
+    ctx.moveTo(el.x1, el.y1);
+    ctx.lineTo(el.x2, el.y2);
+    ctx.stroke();
+  } else if (el.tool === 'arrow' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
+    const headLen = Math.max(12, el.lineWidth * 3.5);
+    const angle = Math.atan2(el.y2 - el.y1, el.x2 - el.x1);
+    ctx.beginPath();
+    ctx.moveTo(el.x1, el.y1);
+    ctx.lineTo(el.x2, el.y2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(el.x2, el.y2);
+    ctx.lineTo(
+      el.x2 - headLen * Math.cos(angle - Math.PI / 6),
+      el.y2 - headLen * Math.sin(angle - Math.PI / 6)
+    );
+    ctx.lineTo(
+      el.x2 - headLen * Math.cos(angle + Math.PI / 6),
+      el.y2 - headLen * Math.sin(angle + Math.PI / 6)
+    );
+    ctx.closePath();
+    ctx.fill();
+  } else if (el.tool === 'rect' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
+    const x = Math.min(el.x1, el.x2);
+    const y = Math.min(el.y1, el.y2);
+    const w = Math.abs(el.x2 - el.x1);
+    const h = Math.abs(el.y2 - el.y1);
+    if (el.filled) {
+      ctx.fillRect(x, y, w, h);
+    } else {
+      ctx.strokeRect(x, y, w, h);
+    }
+  } else if (el.tool === 'circle' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
+    const cx = (el.x1 + el.x2) / 2;
+    const cy = (el.y1 + el.y2) / 2;
+    const rx = Math.max(1, Math.abs(el.x2 - el.x1) / 2);
+    const ry = Math.max(1, Math.abs(el.y2 - el.y1) / 2);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    if (el.filled) {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+  } else if (el.tool === 'triangle' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
+    const minX = Math.min(el.x1, el.x2);
+    const maxX = Math.max(el.x1, el.x2);
+    const minY = Math.min(el.y1, el.y2);
+    const maxY = Math.max(el.y1, el.y2);
+    const midX = (minX + maxX) / 2;
+    ctx.beginPath();
+    ctx.moveTo(midX, minY);
+    ctx.lineTo(maxX, maxY);
+    ctx.lineTo(minX, maxY);
+    ctx.closePath();
+    if (el.filled) {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+  } else if (el.tool === 'text' && el.x1 !== undefined && el.y1 !== undefined && el.text) {
+    const fs = el.fontSize ?? DEFAULT_TEXT_FONT_SIZE;
+    const boxW = el.width ?? DEFAULT_TEXT_WIDTH;
+    ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    ctx.textBaseline = 'top';
+    const lines = wrapCanvasLines(ctx, el.text, Math.max(80, boxW - 16));
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, el.x1! + 8, el.y1! + 8 + idx * (fs * 1.3));
+    });
+  }
+
+  ctx.restore();
+}
+
 export const WhiteboardPage: React.FC = () => {
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   const [tool, setTool] = useState<Tool>('pen');
-  const [color, setColor] = useState('#0f172a');
-  const [lineWidth, setLineWidth] = useState(3);
-  const [strokeSize, setStrokeSize] = useState(20);
+  const [color, setColor] = useState('#000000');
+  const [lineWidth, setLineWidth] = useState(4);
+  const [eraserSize, setEraserSize] = useState(20);
+  const [filledShape, setFilledShape] = useState(false);
   const [background, setBackground] = useState<'grid' | 'blank'>('blank');
   const [title, setTitle] = useState('Lecture Whiteboard');
-  const [meetingId, setMeetingId] = useState('');
   const [boardId, setBoardId] = useState<string | undefined>(undefined);
 
   const [elements, setElements] = useState<DrawElement[]>([]);
   const [redoStack, setRedoStack] = useState<DrawElement[]>([]);
   const [draft, setDraft] = useState<DrawElement | null>(null);
 
-  // RTDB whiteboard sync (Phase 2F)
+  // MS Paint active selection/shape bounding box
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [resizing, setResizing] = useState<{ id: string; handle: ResizeHandle } | null>(null);
+
+  // Text tool overlay
+  const [textEditingId, setTextEditingId] = useState<string | null>(null);
+  const [textEditingPos, setTextEditingPos] = useState<{ x: number; y: number } | null>(null);
+  const [textEditingScreenPos, setTextEditingScreenPos] = useState<{ x: number; y: number } | null>(null);
+  const [textEditFontSize, setTextEditFontSize] = useState(DEFAULT_TEXT_FONT_SIZE);
+  const [textEditWidth, setTextEditWidth] = useState(DEFAULT_TEXT_WIDTH);
+  const [textEditHeight, setTextEditHeight] = useState(DEFAULT_TEXT_HEIGHT);
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const [savedBoards, setSavedBoards] = useState<WhiteboardRecord[]>([]);
+  const [showSavedDrawer, setShowSavedDrawer] = useState(false);
+  const [savingBoard, setSavingBoard] = useState(false);
+  const [loadingBoards, setLoadingBoards] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  // RTDB live whiteboard sync
   const [searchParams] = useSearchParams();
   const roomId = searchParams.get('room');
   const isRemoteUpdate = useRef(false);
+
   useEffect(() => {
     if (!roomId) return;
     const db = getRtdb();
@@ -108,7 +354,6 @@ export const WhiteboardPage: React.FC = () => {
     return () => off(wbRef, 'value', unsub);
   }, [roomId]);
 
-  // Sync local elements to RTDB (debounced)
   useEffect(() => {
     if (!roomId || isRemoteUpdate.current) {
       isRemoteUpdate.current = false;
@@ -122,79 +367,53 @@ export const WhiteboardPage: React.FC = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [elements, roomId]);
-  const [showStrokeSize, setShowStrokeSize] = useState(false);
-  const [textEditingId, setTextEditingId] = useState<string | null>(null);
-  const textEditingIdRef = useRef<string | null>(null);
-  textEditingIdRef.current = textEditingId;
-  const [textEditingPos, setTextEditingPos] = useState<{ x: number; y: number } | null>(null);
-  const [textEditingScreenPos, setTextEditingScreenPos] = useState<{ x: number; y: number } | null>(null);
-  const [textEditFontSize, setTextEditFontSize] = useState(DEFAULT_TEXT_FONT_SIZE);
-  const [textEditWidth, setTextEditWidth] = useState(DEFAULT_TEXT_WIDTH);
-  const [textEditHeight, setTextEditHeight] = useState(DEFAULT_TEXT_HEIGHT);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draggingShapeId, setDraggingShapeId] = useState<string | null>(null);
-  const [shapeDragOffset, setShapeDragOffset] = useState<{ x: number; y: number } | null>(null);
-  const [resizingShape, setResizingShape] = useState<{
-    id: string;
-    handle: 'nw' | 'ne' | 'sw' | 'se' | 'start' | 'end' | 'radius';
-  } | null>(null);
-  const [draggingTextId, setDraggingTextId] = useState<string | null>(null);
-  const [draggingOffset, setDraggingOffset] = useState<{ x: number; y: number } | null>(null);
-  const [resizingTextId, setResizingTextId] = useState<string | null>(null);
 
-  const [savedBoards, setSavedBoards] = useState<WhiteboardRecord[]>([]);
-  const [meetings, setMeetings] = useState<MeetingSession[]>([]);
-  const [status, setStatus] = useState<string | null>(null);
-
-  // Auto-focus textarea when text editing starts
-  useEffect(() => {
-    if (textEditingId && textareaRef.current) {
-      textareaRef.current.focus();
+  const fetchSavedBoards = useCallback(async () => {
+    setLoadingBoards(true);
+    try {
+      const res = await apiRequest<{ whiteboards: WhiteboardRecord[] }>('/whiteboards');
+      setSavedBoards(res.whiteboards);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Failed to load saved boards.');
+      setTimeout(() => setStatus(null), 3000);
+    } finally {
+      setLoadingBoards(false);
     }
-  }, [textEditingId]);
-
-  useEffect(() => {
-    Promise.all([
-      apiRequest<{ whiteboards: WhiteboardRecord[] }>('/whiteboards').catch(() => ({
-        whiteboards: [],
-      })),
-      apiRequest<{ meetings: MeetingSession[] }>('/meetings').catch(() => ({
-        meetings: [],
-      })),
-    ]).then(([wb, mt]) => {
-      setSavedBoards(wb.whiteboards);
-      setMeetings(mt.meetings);
-    });
   }, []);
 
-  // Draw grid onto background canvas once (never touched by eraser)
-  const drawBackground = useCallback(() => {
-    const canvas = bgCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+  useEffect(() => {
+    fetchSavedBoards();
+  }, [fetchSavedBoards]);
+
+  // Draw background (blank / grid) on bgCanvasRef so eraser never touches grid lines
+  useEffect(() => {
+    const bgCanvas = bgCanvasRef.current;
+    if (!bgCanvas) return;
+    const ctx = bgCanvas.getContext('2d');
     if (!ctx) return;
+    ctx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
     if (background === 'grid') {
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1;
-      for (let x = 0; x < canvas.width; x += 28) {
+      for (let x = 0; x < bgCanvas.width; x += 32) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
+        ctx.lineTo(x, bgCanvas.height);
         ctx.stroke();
       }
-      for (let y = 0; y < canvas.height; y += 28) {
+      for (let y = 0; y < bgCanvas.height; y += 32) {
         ctx.beginPath();
         ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
+        ctx.lineTo(bgCanvas.width, y);
         ctx.stroke();
       }
     }
   }, [background]);
 
-  // Redraw all drawing elements onto foreground canvas
-  const drawForeground = useCallback(() => {
+  // Render foreground elements + MS Paint dashed bounding box
+  const redraw = useCallback(() => {
     const canvas = fgCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -203,285 +422,181 @@ export const WhiteboardPage: React.FC = () => {
 
     const all = draft ? [...elements, draft] : elements;
     for (const el of all) {
-      // Use destination-out for eraser so it erases foreground strokes transparently without hiding the background grid
-      ctx.globalCompositeOperation = el.tool === 'eraser' ? 'destination-out' : 'source-over';
-      ctx.strokeStyle = el.tool === 'eraser' ? 'rgba(0,0,0,1)' : el.color;
-      ctx.fillStyle = el.color;
-      ctx.lineWidth = el.lineWidth;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      drawElementOnCanvas(ctx, el);
+    }
 
-      if ((el.tool === 'pen' || el.tool === 'eraser') && el.points?.length) {
-        ctx.beginPath();
-        ctx.moveTo(el.points[0].x, el.points[0].y);
-        for (let i = 1; i < el.points.length; i++) {
-          ctx.lineTo(el.points[i].x, el.points[i].y);
-        }
-        ctx.stroke();
-      } else if (
-        el.tool === 'line' &&
-        el.x1 !== undefined &&
-        el.y1 !== undefined &&
-        el.x2 !== undefined &&
-        el.y2 !== undefined
-      ) {
-        ctx.beginPath();
-        ctx.moveTo(el.x1, el.y1);
-        ctx.lineTo(el.x2, el.y2);
-        ctx.stroke();
-      } else if (
-        el.tool === 'rect' &&
-        el.x1 !== undefined &&
-        el.y1 !== undefined &&
-        el.x2 !== undefined &&
-        el.y2 !== undefined
-      ) {
-        ctx.strokeRect(el.x1, el.y1, el.x2 - el.x1, el.y2 - el.y1);
-      } else if (
-        el.tool === 'circle' &&
-        el.x1 !== undefined &&
-        el.y1 !== undefined &&
-        el.x2 !== undefined &&
-        el.y2 !== undefined
-      ) {
-        const r = Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
-        ctx.beginPath();
-        ctx.arc(el.x1, el.y1, r, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (el.tool === 'text' && el.text && el.x1 !== undefined && el.y1 !== undefined) {
-        if (el.id === textEditingId) continue;
-        const fs = el.fontSize ?? DEFAULT_TEXT_FONT_SIZE;
-        const w = el.width ?? DEFAULT_TEXT_WIDTH;
-        const h = el.height ?? DEFAULT_TEXT_HEIGHT;
-        const pad = 6;
-        ctx.font = `${fs}px Inter, sans-serif`;
-        ctx.fillStyle = el.color;
-        const lines = wrapCanvasLines(ctx, el.text, Math.max(40, w - pad * 2));
-        const lineHeight = fs * 1.25;
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, el.x1! + pad, el.y1! + pad + fs * 0.85 + idx * lineHeight);
-        });
-        if (el.id === selectedId) {
-          ctx.strokeStyle = '#4f46e5';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([5, 5]);
-          ctx.strokeRect(el.x1, el.y1, w, h);
-          ctx.setLineDash([]);
-        }
-      }
-      }
-    ctx.globalCompositeOperation = 'source-over';
-    // Draw selection highlight & resize handles for selected element
-    if (selectedId) {
-      const sel = elements.find((el) => el.id === selectedId);
+    if (activeId) {
+      const sel = elements.find((el) => el.id === activeId);
       if (sel) {
-        const drawHandle = (hx: number, hy: number) => {
-          ctx.save();
-          ctx.setLineDash([]);
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#4f46e5';
-          ctx.lineWidth = 2;
-          ctx.fillRect(hx - 5, hy - 5, 10, 10);
-          ctx.strokeRect(hx - 5, hy - 5, 10, 10);
-          ctx.restore();
-        };
+        ctx.save();
+        ctx.strokeStyle = '#2563eb';
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
 
-        ctx.strokeStyle = '#4f46e5';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        if (sel.tool === 'rect' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
-          const minX = Math.min(sel.x1, sel.x2);
-          const maxX = Math.max(sel.x1, sel.x2);
-          const minY = Math.min(sel.y1, sel.y2);
-          const maxY = Math.max(sel.y1, sel.y2);
-          ctx.strokeRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
-          drawHandle(minX, minY);
-          drawHandle(maxX, minY);
-          drawHandle(minX, maxY);
-          drawHandle(maxX, maxY);
-        } else if (sel.tool === 'circle' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
-          const r = Math.hypot(sel.x2 - sel.x1, sel.y2 - sel.y1);
-          ctx.beginPath();
-          ctx.arc(sel.x1, sel.y1, r + 4, 0, Math.PI * 2);
-          ctx.stroke();
-          drawHandle(sel.x1 + r, sel.y1);
-          drawHandle(sel.x1 - r, sel.y1);
-          drawHandle(sel.x1, sel.y1 + r);
-          drawHandle(sel.x1, sel.y1 - r);
-        } else if (sel.tool === 'text' && sel.x1 !== undefined && sel.y1 !== undefined && sel.id !== textEditingId) {
-          const w = sel.width ?? DEFAULT_TEXT_WIDTH;
-          const h = sel.height ?? DEFAULT_TEXT_HEIGHT;
-          ctx.strokeRect(sel.x1 - 2, sel.y1 - 2, w + 4, h + 4);
-          drawHandle(sel.x1 + w, sel.y1 + h);
-        } else if (sel.tool === 'line' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
+        if ((sel.tool === 'line' || sel.tool === 'arrow') && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
           ctx.beginPath();
           ctx.moveTo(sel.x1, sel.y1);
           ctx.lineTo(sel.x2, sel.y2);
           ctx.stroke();
-          drawHandle(sel.x1, sel.y1);
-          drawHandle(sel.x2, sel.y2);
+          ctx.setLineDash([]);
+          for (const hp of [
+            { x: sel.x1, y: sel.y1 },
+            { x: sel.x2, y: sel.y2 },
+          ]) {
+            ctx.fillRect(hp.x - 4, hp.y - 4, 8, 8);
+            ctx.strokeRect(hp.x - 4, hp.y - 4, 8, 8);
+          }
+        } else {
+          const b = getElementBounds(sel);
+          if (b) {
+            ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+            ctx.setLineDash([]);
+            const minX = b.x - 4;
+            const maxX = b.x + b.w + 4;
+            const midX = (minX + maxX) / 2;
+            const minY = b.y - 4;
+            const maxY = b.y + b.h + 4;
+            const midY = (minY + maxY) / 2;
+            const handles = [
+              { x: minX, y: minY },
+              { x: midX, y: minY },
+              { x: maxX, y: minY },
+              { x: maxX, y: midY },
+              { x: maxX, y: maxY },
+              { x: midX, y: maxY },
+              { x: minX, y: maxY },
+              { x: minX, y: midY },
+            ];
+            for (const hp of handles) {
+              ctx.fillRect(hp.x - 4, hp.y - 4, 8, 8);
+              ctx.strokeRect(hp.x - 4, hp.y - 4, 8, 8);
+            }
+          }
         }
-        ctx.setLineDash([]);
+        ctx.restore();
       }
     }
-  }, [elements, draft, selectedId, textEditingId]);
+  }, [elements, draft, activeId]);
 
   useEffect(() => {
-    drawBackground();
-  }, [drawBackground]);
+    redraw();
+  }, [redraw]);
 
-  useEffect(() => {
-    drawForeground();
-  }, [drawForeground]);
+  const getCoords = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = fgCanvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }, []);
 
-  const getCoords = useCallback(
-    (e: React.MouseEvent<HTMLCanvasElement>) => {
-      const canvas = fgCanvasRef.current!;
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      return {
-        x: (e.clientX - rect.left) * scaleX,
-        y: (e.clientY - rect.top) * scaleY,
-      };
-    },
-    []
-  );
+  const commitActiveText = useCallback(() => {
+    if (!textEditingId) return;
+    setElements((prev) =>
+      prev.filter((el) => el.id !== textEditingId || (el.text || '').trim().length > 0)
+    );
+    setTextEditingId(null);
+    setTextEditingPos(null);
+    setTextEditingScreenPos(null);
+  }, [textEditingId]);
+
+  const getResizeHandleAt = (sel: DrawElement, pt: { x: number; y: number }): ResizeHandle | null => {
+    const near = (hx: number, hy: number) => Math.hypot(pt.x - hx, pt.y - hy) <= 10;
+    if ((sel.tool === 'line' || sel.tool === 'arrow') && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
+      if (near(sel.x1, sel.y1)) return 'start';
+      if (near(sel.x2, sel.y2)) return 'end';
+      return null;
+    }
+    const b = getElementBounds(sel);
+    if (!b) return null;
+    const minX = b.x - 4;
+    const maxX = b.x + b.w + 4;
+    const midX = (minX + maxX) / 2;
+    const minY = b.y - 4;
+    const maxY = b.y + b.h + 4;
+    const midY = (minY + maxY) / 2;
+    if (near(minX, minY)) return 'nw';
+    if (near(midX, minY)) return 'n';
+    if (near(maxX, minY)) return 'ne';
+    if (near(maxX, midY)) return 'e';
+    if (near(maxX, maxY)) return 'se';
+    if (near(midX, maxY)) return 's';
+    if (near(minX, maxY)) return 'sw';
+    if (near(minX, midY)) return 'w';
+    return null;
+  };
 
   const handlePointerDown = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = fgCanvasRef.current;
       if (!canvas) return;
-
-      if (textEditingId) {
-        const el = elements.find((el) => el.id === textEditingId);
-        const textVal = el?.tool === 'text' ? (el.text || '').trim() : '';
-        if (textVal) {
-          setElements((prev) =>
-            prev.map((item) =>
-              item.id === textEditingId ? { ...item, text: textVal } : item
-            )
-          );
-        } else {
-          setElements((prev) => prev.filter((item) => item.id !== textEditingId));
-        }
-        setTextEditingId(null);
-        setTextEditingPos(null);
-setTextEditingScreenPos(null);
-      }
+      if (textEditingId) commitActiveText();
 
       const pt = getCoords(e);
-      const near = (hx: number, hy: number) => Math.hypot(pt.x - hx, pt.y - hy) <= 12;
 
-      // 1. Always allow dragging resize handles on the currently selected shape/text
-      if (selectedId) {
-        const sel = elements.find((el) => el.id === selectedId);
+      // 1. MS Paint rule: if an active bounding box is open, check its resize handles or interior FIRST
+      if (activeId) {
+        const sel = elements.find((el) => el.id === activeId);
         if (sel) {
-          if (sel.tool === 'rect' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
-            const minX = Math.min(sel.x1, sel.x2);
-            const maxX = Math.max(sel.x1, sel.x2);
-            const minY = Math.min(sel.y1, sel.y2);
-            const maxY = Math.max(sel.y1, sel.y2);
-            if (near(minX, minY)) { setResizingShape({ id: sel.id, handle: 'nw' }); return; }
-            if (near(maxX, minY)) { setResizingShape({ id: sel.id, handle: 'ne' }); return; }
-            if (near(minX, maxY)) { setResizingShape({ id: sel.id, handle: 'sw' }); return; }
-            if (near(maxX, maxY)) { setResizingShape({ id: sel.id, handle: 'se' }); return; }
-          } else if (sel.tool === 'circle' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
-            const r = Math.hypot(sel.x2 - sel.x1, sel.y2 - sel.y1);
-            if (near(sel.x1 + r, sel.y1) || near(sel.x1 - r, sel.y1) || near(sel.x1, sel.y1 + r) || near(sel.x1, sel.y1 - r)) {
-              setResizingShape({ id: sel.id, handle: 'radius' });
-              return;
-            }
-          } else if (sel.tool === 'line' && sel.x1 !== undefined && sel.y1 !== undefined && sel.x2 !== undefined && sel.y2 !== undefined) {
-            if (near(sel.x1, sel.y1)) { setResizingShape({ id: sel.id, handle: 'start' }); return; }
-            if (near(sel.x2, sel.y2)) { setResizingShape({ id: sel.id, handle: 'end' }); return; }
-          } else if (sel.tool === 'text' && sel.x1 !== undefined && sel.y1 !== undefined) {
-            const w = sel.width ?? DEFAULT_TEXT_WIDTH;
-            const h = sel.height ?? DEFAULT_TEXT_HEIGHT;
-            if (near(sel.x1 + w, sel.y1 + h)) {
-              setResizingShape({ id: sel.id, handle: 'se' });
-              return;
-            }
+          const handle = getResizeHandleAt(sel, pt);
+          if (handle) {
+            setResizing({ id: sel.id, handle });
+            return;
+          }
+          if (hitTestElement(sel, pt, true)) {
+            setDraggingId(sel.id);
+            const refX = sel.x1 ?? sel.points?.[0]?.x ?? 0;
+            const refY = sel.y1 ?? sel.points?.[0]?.y ?? 0;
+            setDragOffset({ x: pt.x - refX, y: pt.y - refY });
+            return;
           }
         }
+        // Clicked outside the active bounding box -> commit it!
+        setActiveId(null);
       }
 
-      // 2. Direct click-to-select & move for shapes (even without switching to Move toggle)
-      if (tool === 'select' || tool === 'rect' || tool === 'circle' || tool === 'line') {
-        const hit = [...elements].reverse().find((el) => {
-          if (el.tool === 'rect' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
-            const minX = Math.min(el.x1, el.x2) - 6;
-            const maxX = Math.max(el.x1, el.x2) + 6;
-            const minY = Math.min(el.y1, el.y2) - 6;
-            const maxY = Math.max(el.y1, el.y2) + 6;
-            return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
-          }
-          if (el.tool === 'circle' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
-            const r = Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
-            return Math.hypot(pt.x - el.x1, pt.y - el.y1) <= r + 6;
-          }
-          if (el.tool === 'line' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
-            const len = Math.hypot(el.x2 - el.x1, el.y2 - el.y1) || 1;
-            const d = Math.abs((el.y2 - el.y1) * pt.x - (el.x2 - el.x1) * pt.y + el.x2 * el.y1 - el.y2 * el.x1) / len;
-            return d < 10;
-          }
-          if (el.tool === 'text' && el.x1 !== undefined && el.y1 !== undefined) {
-            const w = el.width ?? DEFAULT_TEXT_WIDTH;
-            const h = el.height ?? DEFAULT_TEXT_HEIGHT;
-            return pt.x >= el.x1 && pt.x <= el.x1 + w && pt.y >= el.y1 && pt.y <= el.y1 + h;
-          }
-          if (tool === 'select' && (el.tool === 'pen' || el.tool === 'eraser') && el.points?.length) {
-            return el.points.some((p) => Math.hypot(p.x - pt.x, p.y - pt.y) < 10);
-          }
-          return false;
-        });
+      // 2. Select tool: pick any existing element
+      if (tool === 'select') {
+        const hit = [...elements].reverse().find((el) => hitTestElement(el, pt, true));
         if (hit) {
-          setSelectedId(hit.id);
-          setDraggingShapeId(hit.id);
+          setActiveId(hit.id);
+          setDraggingId(hit.id);
           const refX = hit.x1 ?? hit.points?.[0]?.x ?? 0;
           const refY = hit.y1 ?? hit.points?.[0]?.y ?? 0;
-          setShapeDragOffset({ x: pt.x - refX, y: pt.y - refY });
-          return;
+          setDragOffset({ x: pt.x - refX, y: pt.y - refY });
         }
-        setSelectedId(null);
-        if (tool === 'select') {
-          return;
-        }
+        return;
       }
 
+      // 3. Text tool
       if (tool === 'text') {
         e.preventDefault();
         const rect = canvas.getBoundingClientRect();
         const scaleX = canvas.width / rect.width;
         const scaleY = canvas.height / rect.height;
-        const pt = {
-          x: (e.clientX - rect.left) * scaleX,
-          y: (e.clientY - rect.top) * scaleY,
-        };
-        // Check if clicking on an existing text box -> edit it
         const existingText = [...elements]
           .filter((el) => el.tool === 'text')
           .reverse()
-          .find((el) => {
-            const w = el.width ?? DEFAULT_TEXT_WIDTH;
-            const h = el.height ?? DEFAULT_TEXT_HEIGHT;
-            return el.x1 !== undefined && el.y1 !== undefined
-              ? pt.x >= el.x1 && pt.x <= el.x1 + w && pt.y >= el.y1 && pt.y <= el.y1 + h
-              : false;
-          });
-        if (existingText) {
-          textEditingIdRef.current = existingText.id;
+          .find((el) => hitTestElement(el, pt, false));
+
+        if (existingText && existingText.x1 !== undefined && existingText.y1 !== undefined) {
           setTextEditingId(existingText.id);
-          setTextEditingPos({ x: existingText.x1!, y: existingText.y1! });
+          setTextEditingPos({ x: existingText.x1, y: existingText.y1 });
           setTextEditingScreenPos({
-            x: rect.left + existingText.x1! / scaleX,
-            y: rect.top + existingText.y1! / scaleY,
+            x: rect.left + existingText.x1 / scaleX,
+            y: rect.top + existingText.y1 / scaleY,
           });
           setTextEditFontSize(existingText.fontSize ?? DEFAULT_TEXT_FONT_SIZE);
           setTextEditWidth(existingText.width ?? DEFAULT_TEXT_WIDTH);
           setTextEditHeight(existingText.height ?? DEFAULT_TEXT_HEIGHT);
           return;
         }
+
         const id = crypto.randomUUID();
         const clampedX = Math.max(8, Math.min(pt.x, canvas.width - (DEFAULT_TEXT_WIDTH + 10)));
         const clampedY = Math.max(8, Math.min(pt.y, canvas.height - (DEFAULT_TEXT_HEIGHT + 14)));
@@ -500,7 +615,6 @@ setTextEditingScreenPos(null);
             text: '',
           },
         ]);
-        textEditingIdRef.current = id;
         setTextEditingId(id);
         setTextEditingPos({ x: clampedX, y: clampedY });
         setTextEditingScreenPos({
@@ -514,109 +628,158 @@ setTextEditingScreenPos(null);
         return;
       }
 
+      // 4. Pen, Eraser, or Shape: always start drawing cleanly (even over existing shapes)
       setDraft({
         id: crypto.randomUUID(),
         tool,
         color,
-        lineWidth: tool === 'eraser' ? strokeSize : lineWidth,
-        points: tool === 'pen' || tool === 'eraser' ? [getCoords(e)] : undefined,
-        x1: getCoords(e).x,
-        y1: getCoords(e).y,
-        x2: getCoords(e).x,
-        y2: getCoords(e).y,
+        lineWidth: tool === 'eraser' ? eraserSize : lineWidth,
+        filled: isShapeTool(tool) ? filledShape : false,
+        points: tool === 'pen' || tool === 'eraser' ? [pt] : undefined,
+        x1: pt.x,
+        y1: pt.y,
+        x2: pt.x,
+        y2: pt.y,
       });
     },
-    [tool, color, lineWidth, strokeSize, getCoords, textEditingId, elements, selectedId]
+    [
+      activeId,
+      color,
+      commitActiveText,
+      elements,
+      eraserSize,
+      filledShape,
+      getCoords,
+      lineWidth,
+      textEditingId,
+      tool,
+    ]
   );
 
   const handlePointerMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (resizingShape) {
-        const pt = getCoords(e);
+      const pt = getCoords(e);
+
+      if (resizing) {
         setElements((prev) =>
           prev.map((el) => {
-            if (el.id !== resizingShape.id) return el;
-            if (el.tool === 'rect' && el.x1 !== undefined && el.y1 !== undefined && el.x2 !== undefined && el.y2 !== undefined) {
-              const minX = Math.min(el.x1, el.x2);
-              const maxX = Math.max(el.x1, el.x2);
-              const minY = Math.min(el.y1, el.y2);
-              const maxY = Math.max(el.y1, el.y2);
-              if (resizingShape.handle === 'nw') return { ...el, x1: pt.x, y1: pt.y, x2: maxX, y2: maxY };
-              if (resizingShape.handle === 'ne') return { ...el, x1: minX, y1: pt.y, x2: pt.x, y2: maxY };
-              if (resizingShape.handle === 'sw') return { ...el, x1: pt.x, y1: minY, x2: maxX, y2: pt.y };
-              if (resizingShape.handle === 'se') return { ...el, x1: minX, y1: minY, x2: pt.x, y2: pt.y };
-            }
-            if (el.tool === 'circle') {
-              return { ...el, x2: pt.x, y2: pt.y };
-            }
-            if (el.tool === 'line') {
-              if (resizingShape.handle === 'start') return { ...el, x1: pt.x, y1: pt.y };
-              if (resizingShape.handle === 'end') return { ...el, x2: pt.x, y2: pt.y };
+            if (el.id !== resizing.id) return el;
+            if (el.tool === 'line' || el.tool === 'arrow') {
+              if (resizing.handle === 'start') return { ...el, x1: pt.x, y1: pt.y };
+              if (resizing.handle === 'end') return { ...el, x2: pt.x, y2: pt.y };
+              return el;
             }
             if (el.tool === 'text' && el.x1 !== undefined && el.y1 !== undefined) {
-              return {
-                ...el,
-                width: Math.max(MIN_TEXT_WIDTH, pt.x - el.x1),
-                height: Math.max(MIN_TEXT_HEIGHT, pt.y - el.y1),
-              };
+              const curW = el.width ?? DEFAULT_TEXT_WIDTH;
+              const curH = el.height ?? DEFAULT_TEXT_HEIGHT;
+              let nx = el.x1;
+              let ny = el.y1;
+              let nw = curW;
+              let nh = curH;
+              if (resizing.handle.includes('e')) nw = Math.max(MIN_TEXT_WIDTH, pt.x - el.x1);
+              if (resizing.handle.includes('s')) nh = Math.max(MIN_TEXT_HEIGHT, pt.y - el.y1);
+              if (resizing.handle.includes('w')) {
+                nw = Math.max(MIN_TEXT_WIDTH, el.x1 + curW - pt.x);
+                nx = el.x1 + curW - nw;
+              }
+              if (resizing.handle.includes('n')) {
+                nh = Math.max(MIN_TEXT_HEIGHT, el.y1 + curH - pt.y);
+                ny = el.y1 + curH - nh;
+              }
+              return { ...el, x1: nx, y1: ny, width: nw, height: nh };
+            }
+            if (
+              el.x1 !== undefined &&
+              el.y1 !== undefined &&
+              el.x2 !== undefined &&
+              el.y2 !== undefined
+            ) {
+              let minX = Math.min(el.x1, el.x2);
+              let maxX = Math.max(el.x1, el.x2);
+              let minY = Math.min(el.y1, el.y2);
+              let maxY = Math.max(el.y1, el.y2);
+              if (resizing.handle.includes('w')) minX = pt.x;
+              if (resizing.handle.includes('e')) maxX = pt.x;
+              if (resizing.handle.includes('n')) minY = pt.y;
+              if (resizing.handle.includes('s')) maxY = pt.y;
+              return { ...el, x1: minX, y1: minY, x2: maxX, y2: maxY };
             }
             return el;
           })
         );
         return;
       }
-      if (draggingShapeId && shapeDragOffset) {
-        const pt = getCoords(e);
+
+      if (draggingId && dragOffset) {
         setElements((prev) =>
           prev.map((el) => {
-            if (el.id !== draggingShapeId) return el;
-            const dx = pt.x - shapeDragOffset.x - (el.x1 ?? el.points?.[0]?.x ?? 0);
-            const dy = pt.y - shapeDragOffset.y - (el.y1 ?? el.points?.[0]?.y ?? 0);
-            if (el.x1 !== undefined) el.x1 += dx;
-            if (el.y1 !== undefined) el.y1 += dy;
-            if (el.x2 !== undefined) el.x2 += dx;
-            if (el.y2 !== undefined) el.y2 += dy;
-            if (el.points) {
-              el.points = el.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-            }
-            return { ...el };
+            if (el.id !== draggingId) return el;
+            const dx = pt.x - dragOffset.x - (el.x1 ?? el.points?.[0]?.x ?? 0);
+            const dy = pt.y - dragOffset.y - (el.y1 ?? el.points?.[0]?.y ?? 0);
+            return {
+              ...el,
+              x1: el.x1 !== undefined ? el.x1 + dx : undefined,
+              y1: el.y1 !== undefined ? el.y1 + dy : undefined,
+              x2: el.x2 !== undefined ? el.x2 + dx : undefined,
+              y2: el.y2 !== undefined ? el.y2 + dy : undefined,
+              points: el.points ? el.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) : undefined,
+            };
           })
         );
         return;
       }
+
       if (!draft) return;
-      const pt = getCoords(e);
       if (draft.tool === 'pen' || draft.tool === 'eraser') {
         setDraft({ ...draft, points: [...(draft.points || []), pt] });
       } else {
         setDraft({ ...draft, x2: pt.x, y2: pt.y });
       }
     },
-    [draft, getCoords, draggingShapeId, shapeDragOffset, resizingShape]
+    [dragOffset, draggingId, draft, getCoords, resizing]
   );
 
   const handlePointerUp = useCallback(() => {
-    if (resizingShape) {
-      setResizingShape(null);
+    if (resizing) {
+      setResizing(null);
       return;
     }
-    if (draggingShapeId) {
-      setDraggingShapeId(null);
-      setShapeDragOffset(null);
+    if (draggingId) {
+      setDraggingId(null);
+      setDragOffset(null);
       return;
     }
     if (!draft) return;
+
+    if (
+      isShapeTool(draft.tool) &&
+      draft.x1 !== undefined &&
+      draft.y1 !== undefined &&
+      draft.x2 !== undefined &&
+      draft.y2 !== undefined &&
+      Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) < 4
+    ) {
+      // Ignore tiny accidental 0px clicks when shape tool is selected
+      setDraft(null);
+      return;
+    }
+
     setElements((prev) => [...prev, draft]);
     setRedoStack([]);
+    // MS Paint: newly drawn shape stays in an adjustable dashed box until you click outside
+    if (isShapeTool(draft.tool)) {
+      setActiveId(draft.id);
+    }
     setDraft(null);
-  }, [draft, draggingShapeId, resizingShape]);
+  }, [draft, draggingId, resizing]);
 
   const handleUndo = useCallback(() => {
     if (elements.length === 0) return;
     const last = elements[elements.length - 1];
+    if (last.id === activeId) setActiveId(null);
     setElements(elements.slice(0, -1));
     setRedoStack((prev) => [...prev, last]);
-  }, [elements]);
+  }, [activeId, elements]);
 
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
@@ -625,13 +788,82 @@ setTextEditingScreenPos(null);
     setElements((prev) => [...prev, next]);
   }, [redoStack]);
 
+  const handleDeleteActive = useCallback(() => {
+    if (!activeId) return;
+    setElements((prev) => prev.filter((el) => el.id !== activeId));
+    setActiveId(null);
+  }, [activeId]);
+
   const handleClearAll = useCallback(() => {
     setElements([]);
     setRedoStack([]);
     setDraft(null);
+    setActiveId(null);
     setStatus('Canvas cleared.');
     setTimeout(() => setStatus(null), 2000);
   }, []);
+
+  // Keyboard shortcuts (Ctrl+Z, Ctrl+Y, Delete, Escape)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (textEditingId) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
+      ) {
+        e.preventDefault();
+        handleRedo();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && activeId) {
+        e.preventDefault();
+        handleDeleteActive();
+      } else if (e.key === 'Escape' && activeId) {
+        setActiveId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeId, handleDeleteActive, handleRedo, handleUndo, textEditingId]);
+
+  // Live update active shape color / size / fill just like MS Paint
+  const handleSelectColor = (nextColor: string) => {
+    setColor(nextColor);
+    if (activeId) {
+      setElements((prev) =>
+        prev.map((el) => (el.id === activeId ? { ...el, color: nextColor } : el))
+      );
+    }
+  };
+
+  const handleSelectSize = (nextSize: number) => {
+    if (tool === 'eraser') {
+      setEraserSize(nextSize);
+    } else {
+      setLineWidth(nextSize);
+      if (activeId) {
+        setElements((prev) =>
+          prev.map((el) => (el.id === activeId ? { ...el, lineWidth: nextSize } : el))
+        );
+      }
+    }
+  };
+
+  const handleToggleFill = () => {
+    const next = !filledShape;
+    setFilledShape(next);
+    if (activeId) {
+      setElements((prev) =>
+        prev.map((el) =>
+          el.id === activeId && isShapeTool(el.tool) ? { ...el, filled: next } : el
+        )
+      );
+    }
+  };
 
   const handleExportPng = useCallback(() => {
     const fg = fgCanvasRef.current;
@@ -672,556 +904,485 @@ setTextEditingScreenPos(null);
   }, [title]);
 
   const handleSaveBoard = async () => {
+    setSavingBoard(true);
     try {
       const res = await apiRequest<{ whiteboard: WhiteboardRecord }>('/whiteboards', {
         method: 'POST',
         body: JSON.stringify({
           id: boardId,
-          meetingId: meetingId || undefined,
-          title,
+          title: title.trim() || 'Lecture Whiteboard',
           background,
           elementsJson: JSON.stringify(elements),
         }),
       });
       setBoardId(res.whiteboard.id);
+      setSavedBoards((prev) => [
+        res.whiteboard,
+        ...prev.filter((b) => b.id !== res.whiteboard.id),
+      ]);
       setStatus('Whiteboard saved.');
       setTimeout(() => setStatus(null), 2000);
-      const list = await apiRequest<{ whiteboards: WhiteboardRecord[] }>('/whiteboards');
-      setSavedBoards(list.whiteboards);
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Save failed.');
+      setTimeout(() => setStatus(null), 3000);
+    } finally {
+      setSavingBoard(false);
+    }
+  };
+
+  const handleDeleteSavedBoard = async (id: string) => {
+    try {
+      await apiRequest(`/whiteboards/${id}`, { method: 'DELETE' });
+      setSavedBoards((prev) => prev.filter((b) => b.id !== id));
+      if (boardId === id) setBoardId(undefined);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Delete failed.');
       setTimeout(() => setStatus(null), 3000);
     }
   };
 
-  const handleTextEditSave = (
-    id: string,
-    text: string,
-    fontSize: number,
-    width: number,
-    height: number
-  ) => {
-    setElements((prev) =>
-      prev.map((el) =>
-        el.id === id ? { ...el, text, fontSize, width, height } : el
-      )
-    );
-    if (textEditingIdRef.current === id) {
-      textEditingIdRef.current = null;
-      setTextEditingId(null);
-      setTextEditingPos(null);
-      setTextEditingScreenPos(null);
-      setDraggingTextId(null);
-      setResizingTextId(null);
+  useEffect(() => {
+    if (textEditingId && textAreaRef.current) {
+      textAreaRef.current.focus();
     }
-  };
+  }, [textEditingId]);
 
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const eraserBtnRef = useRef<HTMLButtonElement>(null);
-
-  const TOOL_ITEMS: Array<{ id: Tool; icon: React.ElementType; label: string }> = [
-    { id: 'pen', icon: Pen, label: 'Pen' },
-    { id: 'line', icon: Minus, label: 'Line' },
-    { id: 'rect', icon: Square, label: 'Rectangle' },
-    { id: 'circle', icon: Circle, label: 'Circle' },
-    { id: 'text', icon: Type, label: 'Text' },
-    { id: 'eraser', icon: Eraser, label: 'Eraser' },
-  ];
-  // Handle text box dragging
-  useEffect(() => {
-    if (!draggingTextId || !draggingOffset || !textEditingId) return;
-    const handleMove = (e: MouseEvent) => {
-      const c = fgCanvasRef.current;
-      if (!c) return;
-      const r = c.getBoundingClientRect();
-      const scaleX = c.width / r.width;
-      const scaleY = c.height / r.height;
-      const newScreenX = e.clientX - draggingOffset.x;
-      const newScreenY = e.clientY - draggingOffset.y;
-      const newCanvasX = (newScreenX - r.left) * scaleX;
-      const newCanvasY = (newScreenY - r.top) * scaleY;
-      setTextEditingScreenPos({ x: newScreenX, y: newScreenY });
-      setTextEditingPos({ x: newCanvasX, y: newCanvasY });
-      setElements((prev) =>
-        prev.map((el) =>
-          el.id === textEditingId
-            ? { ...el, x1: newCanvasX, y1: newCanvasY }
-            : el
-        )
-      );
-    };
-    const handleUp = () => {
-      setDraggingTextId(null);
-      setDraggingOffset(null);
-    };
-    document.addEventListener('mousemove', handleMove);
-    document.addEventListener('mouseup', handleUp);
-    return () => {
-      document.removeEventListener('mousemove', handleMove);
-      document.removeEventListener('mouseup', handleUp);
-    };
-  }, [draggingTextId, draggingOffset, textEditingId]);
-  // Handle text box resizing
-  useEffect(() => {
-    if (!resizingTextId || !textEditingId) return;
-    const handleMove = (e: MouseEvent) => {
-      const c = fgCanvasRef.current;
-      if (!c) return;
-      const r = c.getBoundingClientRect();
-      const scaleX = c.width / r.width;
-      const scaleY = c.height / r.height;
-      const newX = (e.clientX - r.left) * scaleX;
-      const newY = (e.clientY - r.top) * scaleY;
-      if (textEditingPos) {
-        const newW = Math.max(MIN_TEXT_WIDTH, newX - textEditingPos.x);
-        const newH = Math.max(MIN_TEXT_HEIGHT, newY - textEditingPos.y);
-        setTextEditWidth(newW);
-        setTextEditHeight(newH);
-      }
-    };
-    const handleUp = () => {
-      setResizingTextId(null);
-    };
-    document.addEventListener('mousemove', handleMove);
-    document.addEventListener('mouseup', handleUp);
-    return () => {
-      document.removeEventListener('mousemove', handleMove);
-      document.removeEventListener('mouseup', handleUp);
-    };
-  }, [resizingTextId, textEditingId, textEditingPos]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
-        setElements((prev) => prev.filter((el) => el.id !== selectedId));
-        setSelectedId(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedId]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (showStrokeSize && eraserBtnRef.current && !eraserBtnRef.current.contains(e.target as Node)) {
-        setShowStrokeSize(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showStrokeSize]);
+  const activeTextEl = textEditingId ? elements.find((el) => el.id === textEditingId) : null;
+  const activeSizes = tool === 'eraser' ? ERASER_SIZES : PEN_SIZES;
+  const currentSize = tool === 'eraser' ? eraserSize : lineWidth;
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex h-screen flex-col bg-slate-100 dark:bg-slate-950 select-none">
+      {/* Windows Paint Top Quick-Access Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5">
+        <div className="flex items-center gap-2">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold"
+            className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 w-44"
           />
-          <select
-            value={meetingId}
-            onChange={(e) => setMeetingId(e.target.value)}
-            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs max-w-[160px]"
-          >
-            <option value="">Standalone Board</option>
-            {meetings.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          {TOOL_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isSelected = tool === item.id;
-            return (
-              <div key={item.id} className="relative">
-                <button
-                  ref={item.id === 'eraser' ? eraserBtnRef : undefined}
-                  onClick={() => {
-                    setTool(item.id as Tool);
-                    setShowStrokeSize(item.id === 'pen' || item.id === 'eraser');
-                  }}
-                  title={item.label}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isSelected
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                </button>
-                {isSelected && (item.id === 'pen' || item.id === 'eraser') && showStrokeSize && (
-                  <div
-                    onMouseDown={(e) => e.stopPropagation()}
-                    className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 shadow-lg"
-                  >
-                    <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 mb-1">
-                      <span>Stroke size</span>
-                      <span className="font-mono text-indigo-600 dark:text-indigo-400">{strokeSize}px</span>
-                    </div>
-                    <div
-                      className="flex items-center gap-1.5 mb-1"
-                      style={{ height: `${strokeSize}px` }}
-                    >
-                      <div
-                        className="rounded-full border border-slate-300 dark:border-slate-600 bg-white shadow-sm"
-                        style={{
-                          width: `${Math.max(20, strokeSize)}px`,
-                          height: `${Math.max(20, strokeSize)}px`,
-                        }}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={20}
-                      max={100}
-                      value={strokeSize}
-                      onChange={(e) => setStrokeSize(Number(e.target.value))}
-                      className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <div className="mx-1.5 h-5 w-px bg-slate-200 dark:bg-slate-700" />
-
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              onClick={() => setColor(c)}
-              className={`h-5 w-5 rounded-full border-2 transition-transform ${
-                color === c ? 'border-indigo-500 scale-110' : 'border-transparent'
-              }`}
-              style={{ backgroundColor: c }}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1.5">
+          <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
           <button
             onClick={handleUndo}
-            title="Undo"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+            disabled={elements.length === 0}
+            title="Undo (Ctrl+Z)"
+            className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40"
           >
-            <Undo2 className="h-3.5 w-3.5" />
+            <Undo2 className="h-4 w-4" />
           </button>
           <button
             onClick={handleRedo}
-            title="Redo"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+            disabled={redoStack.length === 0}
+            title="Redo (Ctrl+Y)"
+            className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40"
           >
-            <Redo2 className="h-3.5 w-3.5" />
+            <Redo2 className="h-4 w-4" />
           </button>
           <button
-            onClick={() => setBackground(background === 'grid' ? 'blank' : 'grid')}
-            title="Toggle Grid"
-            className={`rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 ${
-              background === 'grid' ? 'bg-indigo-50 text-indigo-600' : ''
+            onClick={handleSaveBoard}
+            disabled={savingBoard}
+            title="Save Whiteboard"
+            className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {savingBoard ? 'Saving…' : 'Save'}
+          </button>
+          <button
+            onClick={() => {
+              const next = !showSavedDrawer;
+              setShowSavedDrawer(next);
+              if (next) fetchSavedBoards();
+            }}
+            title="Open Saved Boards"
+            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+              showSavedDrawer
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <Grid className="h-3.5 w-3.5" />
+            <FolderOpen className="h-3.5 w-3.5" />
+            Saved ({savedBoards.length})
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {status && (
+            <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              {status}
+            </span>
+          )}
+          {activeId && (
+            <button
+              onClick={handleDeleteActive}
+              title="Delete Selected (Del)"
+              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete Selected
+            </button>
+          )}
+          <button
+            onClick={handleExportPng}
+            title="Export PNG"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PNG
+          </button>
+          <button
+            onClick={handlePrintPdf}
+            title="Print / Save as PDF"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print
           </button>
           <button
             onClick={handleClearAll}
             title="Clear Canvas"
-            className="rounded-lg border border-rose-500/50 bg-rose-50/50 p-1.5 text-rose-600 hover:bg-rose-200/80 hover:text-rose-900 transition-all"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
           >
             <Trash2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={handleExportPng}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium"
-          >
-            <Download className="h-3.5 w-3.5" /> PNG
-          </button>
-          <button
-            onClick={handlePrintPdf}
-            className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium"
-          >
-            PDF
-          </button>
-          <button
-            onClick={handleSaveBoard}
-            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            <Save className="h-3.5 w-3.5" /> Save
+            Clear
           </button>
         </div>
       </div>
 
-      {(tool === 'select' || selectedId) && (
-        <div className="bg-indigo-100 dark:bg-indigo-900/40 px-4 py-1 text-xs text-indigo-700 dark:text-indigo-300 flex items-center justify-between gap-2">
-          <span className="flex items-center gap-2">
-            <Move className="h-3.5 w-3.5" />
-            {selectedId
-              ? 'Shape selected — drag to move, drag white square handles to resize, or press Delete.'
-              : 'Move & Resize active — tap any shape or text to move it, or drag the white square handles to resize.'}
-          </span>
-          {selectedId && (
-            <button
-              onClick={() => {
-                setElements((prev) => prev.filter((el) => el.id !== selectedId));
-                setSelectedId(null);
-              }}
-              className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-700"
-            >
-              Delete Selected
-            </button>
-          )}
-        </div>
-      )}
-      {tool === 'text' && (
-        <div className="bg-indigo-100 dark:bg-indigo-900/40 px-4 py-1 text-xs text-indigo-700 dark:text-indigo-300 flex items-center gap-2">
-          <Type className="h-3.5 w-3.5" />
-          Text tool active — click anywhere on the board to add a text box. Click an existing box to edit it.
-        </div>
-      )}
-      {status && (
-        <div className="bg-indigo-50 dark:bg-indigo-950/40 px-4 py-1 text-xs text-indigo-700 dark:text-indigo-300">
-          {status}
-        </div>
-      )}
-
-      <div className="flex flex-1 overflow-hidden">
-        {savedBoards.length > 0 && (
-          <aside className="hidden lg:block w-52 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 overflow-y-auto">
-            <div className="text-[11px] font-semibold uppercase text-slate-500 mb-2">
-              Saved Boards
-            </div>
-            <div className="space-y-1">
-              {savedBoards.map((b) => (
+      {/* Windows Paint Ribbon */}
+      <div className="flex flex-wrap items-stretch gap-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2">
+        {/* Group 1: Tools */}
+        <div className="flex flex-col justify-between pr-3 border-r border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'select', icon: MousePointer, label: 'Select / Move' },
+                { id: 'pen', icon: Pen, label: 'Pencil / Brush' },
+                { id: 'eraser', icon: Eraser, label: 'Eraser' },
+                { id: 'text', icon: Type, label: 'Text' },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = tool === t.id;
+              return (
                 <button
-                  key={b.id}
+                  key={t.id}
                   onClick={() => {
-                    setBoardId(b.id);
-                    setTitle(b.title);
-                    setBackground(b.background);
-                    setMeetingId(b.meetingId || '');
-                    setElements(JSON.parse(b.elementsJson || '[]'));
-                    setDraft(null);
+                    setTool(t.id);
+                    if (t.id !== 'select') setActiveId(null);
                   }}
-                  className="w-full text-left rounded px-2 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 truncate"
+                  title={t.label}
+                  className={`flex flex-col items-center justify-center rounded-lg px-2.5 py-1.5 text-[10px] font-medium transition-colors ${
+                    active
+                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300 dark:ring-indigo-700'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
                 >
-                  {b.title}
+                  <Icon className="h-4 w-4 mb-0.5" />
+                  <span>{t.id === 'select' ? 'Select' : t.id === 'pen' ? 'Pencil' : t.id === 'eraser' ? 'Eraser' : 'Text'}</span>
                 </button>
+              );
+            })}
+          </div>
+          <span className="mt-1 text-center text-[10px] text-slate-400">Tools</span>
+        </div>
+
+        {/* Group 2: Shapes */}
+        <div className="flex flex-col justify-between pr-3 border-r border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'line', icon: Minus, label: 'Line' },
+                { id: 'arrow', icon: ArrowUpRight, label: 'Arrow' },
+                { id: 'rect', icon: Square, label: 'Rectangle' },
+                { id: 'circle', icon: Circle, label: 'Oval / Circle' },
+                { id: 'triangle', icon: Triangle, label: 'Triangle' },
+              ] as const
+            ).map((s) => {
+              const Icon = s.icon;
+              const active = tool === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => {
+                    setTool(s.id);
+                    setActiveId(null);
+                  }}
+                  title={s.label}
+                  className={`rounded-lg p-2 transition-colors ${
+                    active
+                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300 dark:ring-indigo-700'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              );
+            })}
+            <button
+              onClick={handleToggleFill}
+              title={filledShape ? 'Filled Shapes: ON' : 'Outline Shapes'}
+              className={`ml-1 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                filledShape
+                  ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <PaintBucket className="h-3.5 w-3.5" />
+              <span>{filledShape ? 'Fill' : 'Outline'}</span>
+            </button>
+          </div>
+          <span className="mt-1 text-center text-[10px] text-slate-400">Shapes</span>
+        </div>
+
+        {/* Group 3: Size */}
+        <div className="flex flex-col justify-between pr-3 border-r border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1.5">
+            {activeSizes.map((sz) => (
+              <button
+                key={sz}
+                onClick={() => handleSelectSize(sz)}
+                title={`${sz}px`}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                  currentSize === sz
+                    ? 'bg-indigo-50 ring-1 ring-indigo-300 dark:bg-indigo-950/50 dark:ring-indigo-700'
+                    : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span
+                  className="rounded-full bg-slate-800 dark:bg-slate-200 block"
+                  style={{
+                    width: Math.min(18, Math.max(4, sz)),
+                    height: Math.min(18, Math.max(4, sz)),
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+          <span className="mt-1 text-center text-[10px] text-slate-400">
+            Size ({currentSize}px)
+          </span>
+        </div>
+
+        {/* Group 4: Colors (2-row MS Paint Swatches) */}
+        <div className="flex flex-col justify-between pr-3 border-r border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <div className="flex flex-col items-center">
+              <div
+                className="h-7 w-7 rounded-md border border-slate-300 dark:border-slate-600 shadow-inner"
+                style={{ backgroundColor: color }}
+                title={`Active Color: ${color}`}
+              />
+            </div>
+            <div className="grid grid-cols-8 gap-1">
+              {PAINT_PALETTE.map((swatch) => (
+                <button
+                  key={swatch}
+                  onClick={() => handleSelectColor(swatch)}
+                  title={swatch}
+                  className={`h-4 w-4 rounded-sm border transition-transform ${
+                    color.toLowerCase() === swatch.toLowerCase()
+                      ? 'border-indigo-600 ring-1 ring-indigo-500 scale-110'
+                      : 'border-slate-300 dark:border-slate-600'
+                  }`}
+                  style={{ backgroundColor: swatch }}
+                />
               ))}
             </div>
+            <label
+              title="Custom Color"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100"
+            >
+              +
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => handleSelectColor(e.target.value)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+          <span className="mt-1 text-center text-[10px] text-slate-400">Colors</span>
+        </div>
+
+        {/* Group 5: Background */}
+        <div className="flex flex-col justify-between">
+          <button
+            onClick={() => setBackground((b) => (b === 'grid' ? 'blank' : 'grid'))}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+              background === 'grid'
+                ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Grid className="h-4 w-4" />
+            <span>{background === 'grid' ? 'Grid ON' : 'Gridlines'}</span>
+          </button>
+          <span className="mt-1 text-center text-[10px] text-slate-400">View</span>
+        </div>
+      </div>
+
+      {/* Main Workspace: Saved Boards Drawer + Paint Canvas */}
+      <div className="flex flex-1 overflow-hidden">
+        {showSavedDrawer && (
+          <aside className="w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 overflow-y-auto">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Saved Whiteboards
+              </h3>
+              <button
+                onClick={() => {
+                  setBoardId(undefined);
+                  setTitle('Lecture Whiteboard');
+                  setElements([]);
+                  setRedoStack([]);
+                  setDraft(null);
+                  setActiveId(null);
+                }}
+                className="text-[11px] font-medium text-indigo-600 hover:text-indigo-500"
+              >
+                + New
+              </button>
+            </div>
+            {loadingBoards ? (
+              <p className="text-xs text-slate-400">Loading…</p>
+            ) : savedBoards.length === 0 ? (
+              <p className="text-xs text-slate-400">No saved boards yet.</p>
+            ) : (
+              <div className="space-y-1">
+                {savedBoards.map((b) => (
+                  <div
+                    key={b.id}
+                    className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-xs ${
+                      boardId === b.id
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <button
+                      onClick={() => {
+                        setBoardId(b.id);
+                        setTitle(b.title);
+                        setBackground(b.background);
+                        setElements(JSON.parse(b.elementsJson || '[]'));
+                        setDraft(null);
+                        setActiveId(null);
+                      }}
+                      className="flex-1 text-left font-medium truncate"
+                    >
+                      {b.title}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteSavedBoard(b.id)}
+                      title="Delete"
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </aside>
         )}
 
-        <div className="flex-1 relative overflow-hidden bg-slate-100 dark:bg-slate-900">
-          <canvas
-            ref={bgCanvasRef}
-            width={1280}
-            height={760}
-            className="absolute inset-0 w-full h-full bg-white pointer-events-none"
-          />
-          <canvas
-            ref={fgCanvasRef}
-            width={1280}
-            height={760}
-            onMouseDown={handlePointerDown}
-            onMouseMove={handlePointerMove}
-            onMouseUp={handlePointerUp}
-            onDoubleClick={() => setTextEditingId(null)}
-            className="absolute inset-0 w-full h-full"
-            style={{ cursor: 'default' }}
-          />
-          {textEditingId && textEditingPos && (
-            <div
-              className="absolute z-40 select-none"
+        <div className="flex-1 overflow-hidden bg-white">
+          <div className="relative w-full h-full bg-white overflow-hidden">
+            <canvas
+              ref={bgCanvasRef}
+              width={1280}
+              height={760}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+            <canvas
+              ref={fgCanvasRef}
+              width={1280}
+              height={760}
+              onMouseDown={handlePointerDown}
+              onMouseMove={handlePointerMove}
+              onMouseUp={handlePointerUp}
+              onMouseLeave={handlePointerUp}
+              className="absolute inset-0 w-full h-full"
               style={{
-                left: `${(textEditingPos.x / 1280) * 100}%`,
-                top: `${(textEditingPos.y / 760) * 100}%`,
-                width: textEditWidth,
-                minHeight: textEditHeight,
+                cursor:
+                  tool === 'select'
+                    ? 'default'
+                    : tool === 'text'
+                    ? 'text'
+                    : 'crosshair',
               }}
-            >
-              {/* Border box (always light on white whiteboard canvas) */}
-              <div
-                className="relative flex flex-col rounded-lg border-2 border-indigo-500 bg-white shadow-lg overflow-hidden"
-                style={{
-                  width: textEditWidth,
-                  minHeight: textEditHeight,
-                  boxSizing: 'border-box',
-                }}
-              >
-                {/* Drag header */}
-                <div
-                  className="flex items-center justify-between px-2 py-1 bg-indigo-50 border-b border-indigo-100 cursor-move select-none shrink-0"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const c = fgCanvasRef.current;
-                    const r = c?.getBoundingClientRect();
-                    const screenX = r ? r.left + (textEditingPos.x / 1280) * r.width : e.clientX;
-                    const screenY = r ? r.top + (textEditingPos.y / 760) * r.height : e.clientY;
-                    setDraggingTextId(textEditingId);
-                    setDraggingOffset({
-                      x: e.clientX - screenX,
-                      y: e.clientY - screenY,
-                    });
-                  }}
-                >
-                  <span className="text-[10px] font-semibold text-indigo-700">
-                    Text Box
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTextEditFontSize((s) => Math.max(12, s - 2));
-                      }}
-                      className="w-5 h-5 rounded bg-white border border-slate-300 text-slate-700 text-[10px] flex items-center justify-center hover:bg-slate-100"
-                    >
-                      −
-                    </button>
-                    <span className="text-[10px] font-mono text-indigo-700 w-8 text-center">
-                      {textEditFontSize}px
-                    </span>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTextEditFontSize((s) => Math.min(72, s + 2));
-                      }}
-                      className="w-5 h-5 rounded bg-white border border-slate-300 text-slate-700 text-[10px] flex items-center justify-center hover:bg-slate-100"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const val = (elements.find((el) => el.id === textEditingId)?.text || '').trim();
-                        if (val) {
-                          handleTextEditSave(textEditingId, val, textEditFontSize, textEditWidth, textEditHeight);
-                        } else {
-                          setElements((prev) => prev.filter((el) => el.id !== textEditingId));
-                          textEditingIdRef.current = null;
-                          setTextEditingId(null);
-                          setTextEditingPos(null);
-                        }
-                      }}
-                      className="ml-1 px-1.5 h-5 rounded bg-indigo-600 text-white text-[10px] font-semibold hover:bg-indigo-700"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-
-                {/* Editable textarea */}
-                <textarea
-                  ref={textareaRef}
-                  autoFocus
-                  value={elements.find((el) => el.id === textEditingId)?.text || ''}
-                  className="w-full flex-1 p-2 resize-none outline-none font-sans bg-white border-0"
-                  style={{
-                    fontSize: `${textEditFontSize}px`,
-                    lineHeight: '1.25',
-                    color,
-                    minHeight: `${Math.max(40, textEditHeight - 30)}px`,
-                  }}
-                  placeholder="Type here... (Enter to save, Shift+Enter for newline)"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setElements((prev) =>
-                      prev.map((el) =>
-                        el.id === textEditingId ? { ...el, text: val } : el
-                      )
-                    );
-                    const ta = e.target as HTMLTextAreaElement;
-                    ta.style.height = 'auto';
-                    const neededHeight = Math.max(MIN_TEXT_HEIGHT, ta.scrollHeight + 30);
-                    ta.style.height = `${ta.scrollHeight}px`;
-                    setTextEditHeight(neededHeight);
-                  }}
-                  onBlur={(e) => {
-                    if (draggingTextId || resizingTextId) return;
-                    // Only close if no newer text box was opened in the meantime
-                    const targetId = textEditingId;
-                    if (textEditingIdRef.current !== targetId) return;
-                    const val = e.currentTarget.value.trim();
-                    if (val) {
-                      handleTextEditSave(
-                        targetId,
-                        val,
-                        textEditFontSize,
-                        textEditWidth,
-                        textEditHeight
-                      );
-                    } else {
-                      setElements((prev) => prev.filter((el) => el.id !== targetId));
-                      textEditingIdRef.current = null;
-                      setTextEditingId(null);
-                      setTextEditingPos(null);
-                      setTextEditingScreenPos(null);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      const val = e.currentTarget.value.trim();
-                      if (val) {
-                        handleTextEditSave(
-                          textEditingId,
-                          val,
-                          textEditFontSize,
-                          textEditWidth,
-                          textEditHeight
-                        );
-                      } else {
-                        setElements((prev) => prev.filter((el) => el.id !== textEditingId));
-                        textEditingIdRef.current = null;
-                        setTextEditingId(null);
-                        setTextEditingPos(null);
-                        setTextEditingScreenPos(null);
-                      }
-                    }
-                    if (e.key === 'Escape') {
-                      const current = elements.find((el) => el.id === textEditingId);
-                      if (!current?.text?.trim()) {
-                        setElements((prev) => prev.filter((el) => el.id !== textEditingId));
-                      }
-                      textEditingIdRef.current = null;
-                      setTextEditingId(null);
-                      setTextEditingPos(null);
-                      setTextEditingScreenPos(null);
-                      setDraggingTextId(null);
-                      setResizingTextId(null);
-                    }
-                  }}
-                />
-
-                {/* Resize handle bottom-right */}
-                <div
-                  className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-indigo-500 rounded-tl cursor-se-resize"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setResizingTextId(textEditingId);
-                  }}
-                />
-              </div>
-            </div>
-          )}
+            />
+          </div>
         </div>
       </div>
+
+      {/* Floating MS Paint Text Input Overlay */}
+      {textEditingId && textEditingPos && textEditingScreenPos && activeTextEl && (
+        <div
+          className="fixed z-50 rounded-md border-2 border-dashed border-indigo-500 bg-white/95 shadow-lg p-1.5"
+          style={{
+            left: Math.max(12, Math.min(textEditingScreenPos.x, window.innerWidth - 360)),
+            top: Math.max(12, Math.min(textEditingScreenPos.y, window.innerHeight - 180)),
+            width: Math.min(textEditWidth, 380),
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 pb-1 mb-1 border-b border-slate-200 text-[10px]">
+            <span className="font-semibold text-slate-600">Text</span>
+            <div className="flex items-center gap-1">
+              {[18, 24, 32, 42].map((fs) => (
+                <button
+                  key={fs}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setTextEditFontSize(fs);
+                    setElements((prev) =>
+                      prev.map((el) => (el.id === textEditingId ? { ...el, fontSize: fs } : el))
+                    );
+                  }}
+                  className={`rounded px-1.5 py-0.5 ${
+                    textEditFontSize === fs
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {fs}
+                </button>
+              ))}
+              <button
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={commitActiveText}
+                className="ml-1 rounded bg-emerald-600 px-2 py-0.5 font-semibold text-white hover:bg-emerald-700"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+          <textarea
+            ref={textAreaRef}
+            value={activeTextEl.text || ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              setElements((prev) =>
+                prev.map((el) =>
+                  el.id === textEditingId
+                    ? { ...el, text: val, color, fontSize: textEditFontSize }
+                    : el
+                )
+              );
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') commitActiveText();
+            }}
+            placeholder="Type text here..."
+            style={{
+              fontSize: Math.min(textEditFontSize, 26),
+              color,
+              height: Math.max(64, textEditHeight - 36),
+            }}
+            className="w-full resize-none bg-transparent outline-none font-semibold leading-snug"
+          />
+        </div>
+      )}
     </div>
   );
 };

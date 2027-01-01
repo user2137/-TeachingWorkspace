@@ -17,6 +17,14 @@ import { pdfsRouter } from './routes/pdfs';
 import { sharesRouter } from './routes/shares';
 import { whiteboardsRouter } from './routes/whiteboards';
 import { recordingsRouter } from './routes/recordings';
+import { attendanceRouter } from './routes/attendance';
+import { coursesRouter } from './routes/courses';
+import { studentsRouter } from './routes/students';
+import { calendarRouter } from './routes/calendar';
+import { livekitRouter } from './routes/livekit';
+import { transcriptionRouter } from './routes/transcription';
+import { aiLectureNotesRouter } from './routes/aiLectureNotes';
+import { lecturesRouter } from './routes/lectures';
 
 export function createApp() {
   const app = express();
@@ -60,6 +68,14 @@ export function createApp() {
   app.use('/api/shares', sharesRouter);
   app.use('/api/whiteboards', whiteboardsRouter);
   app.use('/api/recordings', recordingsRouter);
+  app.use('/api/attendance', attendanceRouter);
+  app.use('/api/courses', coursesRouter);
+  app.use('/api/students', studentsRouter);
+  app.use('/api/calendar', calendarRouter);
+  app.use('/api/livekit', livekitRouter);
+  app.use('/api/transcription', transcriptionRouter);
+  app.use('/api/ai-notes', aiLectureNotesRouter);
+  app.use('/api/lectures', lecturesRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint not found.' });

@@ -10,7 +10,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 
-const GOOGLE_MEET_HOME = 'https://meet.google.com/';
+const GOOGLE_MEET_HOME = 'https://meet.google.com/home?authuser=0';
 const MEET_PARTITION = 'persist:google-meet';
 const IS_SMOKE_TEST = process.argv.includes('--smoke-test');
 

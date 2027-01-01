@@ -231,3 +231,134 @@ export const aiCodeAnalysisModelOutputSchema = z.object({
     })
     .optional(),
 });
+
+// ==================== PHASE 2: COURSES, STUDENTS & CALENDAR ====================
+
+export const courseStatusSchema = z.enum(['active', 'draft', 'completed']);
+
+export const courseTopicSchema = z.object({
+  id: z.string().min(1).max(100),
+  title: z.string().min(1).max(200),
+  completed: z.boolean().optional().default(false),
+});
+
+export const courseChapterSchema = z.object({
+  id: z.string().min(1).max(100),
+  title: z.string().min(1).max(200),
+  description: z.string().max(1000).optional(),
+  order: z.number().int().min(0).default(0),
+  topics: z.array(courseTopicSchema).max(100).default([]),
+});
+
+export const courseResourceRefSchema = z.object({
+  id: z.string().min(1).max(100),
+  title: z.string().min(1).max(200),
+  type: z.enum(['pdf', 'link', 'note']),
+  url: z.string().url().max(1000).optional(),
+  resourceId: z.string().max(200).optional(),
+});
+
+export const courseCreateSchema = z.object({
+  title: z.string().min(1, 'Course title is required').max(160),
+  subject: z.string().min(1, 'Subject is required').max(100),
+  description: z.string().max(3000).optional().default(''),
+  thumbnailUrl: z
+    .string()
+    .url('Thumbnail must be a valid URL')
+    .max(1000)
+    .optional()
+    .or(z.literal('')),
+  status: courseStatusSchema.default('active'),
+  startDate: z.string().max(40).optional().or(z.literal('')),
+  endDate: z.string().max(40).optional().or(z.literal('')),
+  chapters: z.array(courseChapterSchema).max(100).optional().default([]),
+  studentIds: z.array(z.string().min(1).max(120)).max(500).optional().default([]),
+  resources: z.array(courseResourceRefSchema).max(200).optional().default([]),
+});
+
+export const courseUpdateSchema = courseCreateSchema.partial();
+
+export const courseEnrollSchema = z.object({
+  studentIds: z.array(z.string().min(1).max(120)).max(500),
+});
+
+export const studentStatusSchema = z.enum(['active', 'invited', 'inactive']);
+
+export const studentCreateSchema = z.object({
+  name: z.string().min(1, 'Student name is required').max(140),
+  email: z.string().email('Valid email is required').max(180),
+  phone: z.string().max(40).optional().or(z.literal('')),
+  studentCode: z.string().max(40).optional().or(z.literal('')),
+  photoURL: z
+    .string()
+    .url('Profile image must be a valid URL')
+    .max(1000)
+    .optional()
+    .or(z.literal('')),
+  courseIds: z.array(z.string().min(1).max(120)).max(100).optional().default([]),
+  status: studentStatusSchema.optional().default('active'),
+  notes: z.string().max(2000).optional().or(z.literal('')),
+});
+
+export const studentUpdateSchema = studentCreateSchema.partial();
+
+export const studentEnrollSchema = z.object({
+  courseIds: z.array(z.string().min(1).max(120)).max(100),
+});
+
+export const calendarEventStatusSchema = z.enum([
+  'scheduled',
+  'live',
+  'completed',
+  'cancelled',
+]);
+
+export const calendarEventCreateSchema = z.object({
+  title: z.string().min(1, 'Class title is required').max(180),
+  description: z.string().max(2000).optional().or(z.literal('')),
+  courseId: z.string().max(120).optional().or(z.literal('')),
+  subject: z.string().max(100).optional().or(z.literal('')),
+  studentIds: z.array(z.string().min(1).max(120)).max(500).optional().default([]),
+  startTime: z.string().min(1, 'Start time is required'),
+  durationMinutes: z.number().int().min(5).max(480).default(60),
+  meetingLink: z.string().max(500).optional().or(z.literal('')),
+  reminderMinutes: z.number().int().min(0).max(1440).optional().default(15),
+  status: calendarEventStatusSchema.optional().default('scheduled'),
+  allowConflict: z.boolean().optional().default(false),
+});
+
+export const calendarEventUpdateSchema = calendarEventCreateSchema.partial();
+
+// ==================== PHASE 5: GEMINI AI LECTURE NOTES & QUIZ ====================
+
+export const notesGenerationModeSchema = z.enum(['quick', 'detailed', 'exam']);
+
+export const aiLectureNotesGenerateSchema = z.object({
+  roomId: z.string().min(1, 'Lecture room ID is required').max(120),
+  mode: notesGenerationModeSchema.default('detailed'),
+  includeQuiz: z.boolean().optional().default(true),
+});
+
+export const aiLectureQuizRegenerateSchema = z.object({
+  questionCount: z.number().int().min(3).max(15).optional().default(5),
+});
+
+// ==================== PHASE 6: AI LECTURE ASSISTANT & LECTURE LIBRARY ====================
+
+export const lectureMetadataUpdateSchema = z.object({
+  title: z.string().min(1).max(180).optional(),
+  description: z.string().max(2000).optional(),
+  courseId: z.string().max(120).nullable().optional(),
+  tags: z.array(z.string().min(1).max(40)).max(20).optional(),
+  bookmarked: z.boolean().optional(),
+  archived: z.boolean().optional(),
+});
+
+export const lectureShareUpdateSchema = z.object({
+  sharedNotes: z.boolean().optional(),
+  sharedTranscript: z.boolean().optional(),
+});
+
+export const lectureAssistantMessageSchema = z.object({
+  message: z.string().min(1, 'Question cannot be empty').max(4000),
+});

@@ -47,6 +47,12 @@ const envSchema = z.object({
 
   WHISPER_API_URL: z.string().default('https://api.openai.com/v1/audio/transcriptions'),
   WHISPER_API_KEY: z.string().optional().default(''),
+  DEEPGRAM_API_KEY: z.string().optional().default(''),
+  TRANSCRIPTION_PROVIDER: z.enum(['deepgram', 'whisper']).default('deepgram'),
+
+  LIVEKIT_URL: z.string().optional().default(''),
+  LIVEKIT_API_KEY: z.string().optional().default(''),
+  LIVEKIT_API_SECRET: z.string().optional().default(''),
 
   JUDGE0_API_URL: z.string().default('http://localhost:2358'),
   JUDGE0_AUTH_TOKEN: z.string().optional().default(''),
@@ -80,4 +86,12 @@ export function isGoogleOAuthConfigured(): boolean {
 
 export function isGeminiConfigured(): boolean {
   return Boolean(env.GEMINI_API_KEY);
+}
+
+export function isLiveKitConfigured(): boolean {
+  return Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET);
+}
+
+export function isDeepgramConfigured(): boolean {
+  return Boolean(env.DEEPGRAM_API_KEY);
 }

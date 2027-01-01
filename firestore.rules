@@ -73,6 +73,61 @@ service cloud.firestore {
       allow create: if creatingOwnDocument();
     }
 
+    match /courses/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /calendarEvents/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /livekitRooms/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /liveTranscriptSessions/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /liveTranscriptSegments/{id} {
+      allow read, delete: if ownsDocument();
+      allow write: if false;
+    }
+
+    match /aiLectureNotes/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /lectureMetadata/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /lectureConversations/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /lectureMessages/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /attendanceSessions/{id} {
+      allow read, update, delete: if ownsDocument();
+      allow create: if creatingOwnDocument();
+    }
+
+    match /recordings/{id} {
+      allow read: if ownsDocument();
+      allow write: if false;
+    }
+
     match /assignments/{id} {
       allow read, update, delete: if ownsDocument();
       allow create: if creatingOwnDocument();

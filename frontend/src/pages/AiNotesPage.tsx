@@ -34,6 +34,7 @@ import {
 } from '@teaching-workspace/shared';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useWorkspaceCache } from '../contexts/WorkspaceCacheContext';
 import jsPDF from 'jspdf';
 import { Skeleton, SkeletonText, SkeletonCard } from '../components/ui/Skeleton';
 import { PageLoader, PageError } from '../components/ui/PageLoader';
@@ -70,14 +71,36 @@ export const AiNotesPage: React.FC = () => {
   const teacherUid = userRecord?.uid || 'dev-teacher';
   const teacherName = userRecord?.displayName || 'Teacher';
 
-  // ---- Session state ----
-  const [sessionState, setSessionState] = useState<SessionState>('setup');
+  // ---- Cached Workspace state (prevents reload when switching tabs) ----
+  const {
+    meetings,
+    notesList,
+    setNotesList,
+    notesLoaded,
+    notesLoading,
+    notesError: dataError,
+    loadNotesData,
+    activeNote,
+    setActiveNote,
+    activeTranscript,
+    setActiveTranscript,
+    selectedMeetingId,
+    setSelectedMeetingId,
+    notesSessionState: sessionState,
+    setNotesSessionState: setSessionState,
+    notesOutputTab: outputTab,
+    setNotesOutputTab: setOutputTab,
+    fullTranscript,
+    setFullTranscript,
+    transcriptSegments,
+    setTranscriptSegments,
+    transcriptSource,
+    setTranscriptSource,
+  } = useWorkspaceCache();
+
+  // ---- Session & recording UI state ----
   const [recordingState, setRecordingState] = useState<RecordingState>('idle');
   const [transcriptionStatus, setTranscriptionStatus] = useState<TranscriptionStatus>('waiting');
-
-  // ---- Meeting selection ----
-  const [meetings, setMeetings] = useState<MeetingSession[]>([]);
-  const [selectedMeetingId, setSelectedMeetingId] = useState(searchParams.get('meetingId') || '');
   const [lectureTitle, setLectureTitle] = useState('');
   const [outputLanguage, setOutputLanguage] = useState<'en' | 'hi'>(
     (profile?.defaultNotesLanguage as 'en' | 'hi') || 'en'
@@ -94,56 +117,25 @@ export const AiNotesPage: React.FC = () => {
   const recordingStartTimeRef = useRef<number | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
 
-  // ---- Transcript ----
-  const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
-  const [fullTranscript, setFullTranscript] = useState('');
-  const [transcriptSource, setTranscriptSource] = useState<'browser_recording' | 'google_meet' | null>(null);
-
-  // ---- Notes ----
-  const [notesList, setNotesList] = useState<StructuredLectureNotes[]>([]);
-  const [activeNote, setActiveNote] = useState<StructuredLectureNotes | null>(null);
-  const [activeTranscript, setActiveTranscript] = useState<TranscriptRecord | null>(null);
-  const [outputTab, setOutputTab] = useState<OutputTab>('transcript');
-
   // ---- UI flags ----
   const [generating, setGenerating] = useState(false);
-  [generating];
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  // ---- Data loading states ----
-  const [dataLoading, setDataLoading] = useState(true);
-  const [dataError, setDataError] = useState<string | null>(null);
-
-  // ---- Load meetings and existing notes ----
-  const loadData = useCallback(async () => {
-    setDataLoading(true);
-    setDataError(null);
-    try {
-      const [meetRes, notesRes] = await Promise.all([
-        apiRequest<{ meetings: MeetingSession[] }>('/meetings'),
-        apiRequest<{ notes: StructuredLectureNotes[] }>('/notes'),
-      ]);
-      setMeetings(meetRes.meetings);
-      setNotesList(notesRes.notes);
-      if (!selectedMeetingId && meetRes.meetings.length > 0) {
-        setSelectedMeetingId(meetRes.meetings[0].id);
-      }
-    } catch (err) {
-      setDataError(err instanceof Error ? err.message : 'Failed to load data.');
-    } finally {
-      setDataLoading(false);
-    }
-  }, [selectedMeetingId]);
+  const dataLoading = notesLoading && !notesLoaded;
 
   const handleRetry = () => {
-    loadData();
+    loadNotesData(true);
   };
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const paramMeetingId = searchParams.get('meetingId');
+    if (paramMeetingId) {
+      setSelectedMeetingId(paramMeetingId);
+    }
+    loadNotesData(false);
+  }, [loadNotesData, searchParams, setSelectedMeetingId]);
 
   // ---- Audio capture: start ----
   const startAudioCapture = useCallback(async (source: 'tab' | 'mic') => {
@@ -346,6 +338,7 @@ export const AiNotesPage: React.FC = () => {
       });
 
       setActiveNote(res.note);
+      setNotesList((prev) => [res.note, ...prev.filter((n) => n.id !== res.note.id)]);
       setActiveTranscript(res.transcript);
       setTranscriptSegments(res.transcript.segments);
       setFullTranscript(res.transcript.rawText);

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   MeetingSession,
   StructuredLectureNotes,
@@ -117,6 +118,99 @@ notesRouter.post(
       );
 
       res.json({ note: notes, transcript, cached: false });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const liveTranscriptToNotesSchema = z.object({
+  roomId: z.string().min(1).max(120),
+  title: z.string().min(1).max(200).optional(),
+  subject: z.string().max(120).optional(),
+  outputLanguage: z.enum(['en', 'hi']).default('en'),
+  transcriptText: z.string().min(10, 'Transcript is too short to generate notes.').max(150000),
+  segments: z
+    .array(
+      z.object({
+        speaker: z.string().optional(),
+        speakerRole: z.enum(['teacher', 'student', 'unknown']).optional(),
+        startTime: z.string().optional(),
+        endTime: z.string().optional(),
+        text: z.string(),
+      })
+    )
+    .optional(),
+});
+
+notesRouter.post(
+  '/from-live-transcript',
+  requireAuth,
+  aiGenerationLimiter,
+  async (req, res, next) => {
+    try {
+      const parsed = liveTranscriptToNotesSchema.parse(req.body);
+      const db = getFirestoreDb();
+      const uid = req.user!.uid;
+      const now = new Date().toISOString();
+      const meetingId = `live_${parsed.roomId}`;
+
+      const meeting: MeetingSession = {
+        id: meetingId,
+        teacherUid: uid,
+        meetCode: parsed.roomId,
+        meetUri: `/classroom?room=${parsed.roomId}`,
+        title: parsed.title?.trim() || `Live Lecture (${parsed.roomId})`,
+        ...(parsed.subject?.trim() ? { subject: parsed.subject.trim() } : {}),
+        startTime: now,
+        endTime: now,
+        status: 'ended',
+        transcriptStatus: 'generating_notes',
+        transcriptStatusMessage: 'Generating AI study notes from live lecture transcript...',
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const rawText = parsed.transcriptText.trim();
+      const lower = rawText.toLowerCase();
+      const hasHindiScript = /[\u0900-\u097F]/.test(rawText);
+      const hasHinglish = /\b(hai|hain|karo|samjha|dekho|matlab|aur|kya|toh|yeh|woh)\b/.test(lower);
+
+      const transcript: TranscriptRecord = {
+        id: `tr_${meetingId}_${Date.now()}`,
+        meetingId,
+        teacherUid: uid,
+        source: 'browser_recording',
+        detectedLanguage: hasHindiScript ? 'hi' : hasHinglish ? 'hinglish' : 'en',
+        rawText,
+        segments:
+          parsed.segments && parsed.segments.length > 0
+            ? parsed.segments
+            : [{ speaker: req.user!.name || 'Teacher', speakerRole: 'teacher', text: rawText }],
+        createdAt: now,
+      };
+
+      await db.collection('meetings').doc(meetingId).set(meeting, { merge: true });
+      await db.collection('transcripts').doc(transcript.id).set(transcript, { merge: true });
+
+      const notes = await generateStructuredNotesWithGemini({
+        meeting,
+        transcript,
+        teacherName: req.user!.name || 'Teacher',
+        outputLanguage: parsed.outputLanguage,
+      });
+
+      await db.collection('lectureNotes').doc(notes.id).set(notes, { merge: true });
+      await db.collection('meetings').doc(meetingId).set(
+        {
+          transcriptStatus: 'completed',
+          transcriptStatusMessage: 'AI lecture notes generated successfully.',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      res.json({ note: notes, transcript, meeting });
     } catch (err) {
       next(err);
     }

@@ -269,6 +269,72 @@ export interface CodeProject {
   updatedAt: string;
 }
 
+export interface LectureMetadataRecord {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  title: string;
+  description?: string;
+  courseId?: string;
+  tags: string[];
+  bookmarked: boolean;
+  archived: boolean;
+  sharedNotes: boolean;
+  sharedTranscript: boolean;
+  shareId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LectureLibraryItem {
+  roomId: string;
+  title: string;
+  description?: string;
+  courseId?: string;
+  courseName?: string;
+  tags: string[];
+  bookmarked: boolean;
+  archived: boolean;
+  date: string;
+  durationSeconds: number;
+  hasTranscript: boolean;
+  segmentCount: number;
+  hasAiNotes: boolean;
+  quizCount: number;
+  sharedNotes: boolean;
+  sharedTranscript: boolean;
+  shareId?: string;
+}
+
+export interface LectureSourceReference {
+  lectureTitle: string;
+  segmentId?: string;
+  timestamp?: number;
+  quote: string;
+  topic?: string;
+}
+
+export interface LectureAssistantMessage {
+  id: string;
+  conversationId: string;
+  teacherUid: string;
+  roomId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  references?: LectureSourceReference[];
+  createdAt: string;
+}
+
+export interface LectureConversation {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  title: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ShareVisibility = 'public_link' | 'restricted_students';
 
 export interface SharedDocument {
@@ -289,13 +355,251 @@ export interface SharedDocument {
   updatedAt: string;
 }
 
+export type StudentStatus = 'active' | 'invited' | 'inactive';
+
 export interface StudentRecord {
   id: string;
   teacherUid: string;
+  studentCode?: string;
   email: string;
   name: string;
+  phone?: string;
+  photoURL?: string;
   classroomCourseId?: string;
+  courseIds?: string[];
+  status?: StudentStatus;
+  inviteToken?: string;
+  invitedAt?: string;
+  notes?: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export type CourseStatus = 'active' | 'draft' | 'completed';
+
+export interface CourseTopic {
+  id: string;
+  title: string;
+  completed?: boolean;
+}
+
+export interface CourseChapter {
+  id: string;
+  title: string;
+  description?: string;
+  order: number;
+  topics: CourseTopic[];
+}
+
+export interface CourseResourceRef {
+  id: string;
+  title: string;
+  type: 'pdf' | 'link' | 'note';
+  url?: string;
+  resourceId?: string;
+}
+
+export interface CourseRecord {
+  id: string;
+  teacherUid: string;
+  title: string;
+  subject: string;
+  description: string;
+  thumbnailUrl?: string;
+  status: CourseStatus;
+  startDate?: string;
+  endDate?: string;
+  chapters: CourseChapter[];
+  studentIds: string[];
+  resources: CourseResourceRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CalendarEventStatus = 'scheduled' | 'live' | 'completed' | 'cancelled';
+
+export interface CalendarEventRecord {
+  id: string;
+  teacherUid: string;
+  title: string;
+  description?: string;
+  courseId?: string;
+  courseTitle?: string;
+  subject?: string;
+  studentIds: string[];
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  meetingLink: string;
+  meetingRoomId: string;
+  meetingId?: string;
+  status: CalendarEventStatus;
+  reminderMinutes?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export type LiveTranscriptState =
+  | 'waiting'
+  | 'transcribing'
+  | 'paused'
+  | 'finalizing'
+  | 'completed'
+  | 'failed';
+
+export interface LiveTranscriptSegment {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  lectureId: string;
+  speaker: string;
+  speakerRole: 'teacher' | 'student' | 'unknown';
+  text: string;
+  startTimestamp: number;
+  endTimestamp: number;
+  status: 'interim' | 'final';
+  language: string;
+  createdAt: string;
+}
+
+export interface LiveLectureTranscriptSession {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  lectureId: string;
+  title: string;
+  language: string;
+  status: LiveTranscriptState;
+  consentGiven: boolean;
+  segmentCount: number;
+  durationSeconds: number;
+  startedAt: string;
+  endedAt?: string;
+  updatedAt: string;
+}
+
+export type NotesGenerationMode = 'quick' | 'detailed' | 'exam';
+export type QuizDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctAnswerIndex: number;
+  explanation: string;
+  difficulty: QuizDifficulty;
+  topic: string;
+}
+
+export interface LectureAiNotesRecord {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  lectureId: string;
+  transcriptSessionId: string;
+  title: string;
+  overview: string;
+  summary: string;
+  generationMode: NotesGenerationMode;
+  topics: Array<{
+    title: string;
+    subtopics: string[];
+    explanation: string;
+  }>;
+  concepts: Array<{
+    name: string;
+    explanation: string;
+  }>;
+  definitions: Array<{
+    term: string;
+    definition: string;
+  }>;
+  examples: Array<{
+    title: string;
+    content: string;
+  }>;
+  importantPoints: string[];
+  conclusion: string;
+  revisionSummary: string;
+  quiz: QuizQuestion[];
+  sharedWithStudents: boolean;
+  shareId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LectureMetadataRecord {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  title: string;
+  description?: string;
+  courseId?: string;
+  tags: string[];
+  bookmarked: boolean;
+  archived: boolean;
+  sharedNotes: boolean;
+  sharedTranscript: boolean;
+  shareId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LectureLibraryItem {
+  roomId: string;
+  title: string;
+  description?: string;
+  courseId?: string;
+  courseName?: string;
+  tags: string[];
+  bookmarked: boolean;
+  archived: boolean;
+  date: string;
+  durationSeconds: number;
+  hasTranscript: boolean;
+  segmentCount: number;
+  hasAiNotes: boolean;
+  quizCount: number;
+  sharedNotes: boolean;
+  sharedTranscript: boolean;
+  shareId?: string;
+}
+
+export interface LectureSourceReference {
+  lectureTitle: string;
+  segmentId?: string;
+  timestamp?: number;
+  quote: string;
+  topic?: string;
+}
+
+export interface LectureAssistantMessage {
+  id: string;
+  conversationId: string;
+  teacherUid: string;
+  roomId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  references?: LectureSourceReference[];
+  createdAt: string;
+}
+
+export interface LectureConversation {
+  id: string;
+  teacherUid: string;
+  roomId: string;
+  title: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AssignmentRecord {
@@ -407,4 +711,72 @@ export interface AiCodeAnalysisResult {
   explanation?: AiCodeExplanation;
   cached: boolean;
   analyzedAt: string;
+}
+
+export interface DashboardStats {
+  totalStudents: number;
+  totalCourses: number;
+  todaysClassesCount: number;
+  upcomingClassesCount: number;
+  activeClassesCount: number;
+  completedLecturesCount: number;
+  totalLectureHours: number;
+  totalNotesCount: number;
+  totalPdfsCount: number;
+  totalRecordingsCount: number;
+  totalCodeProjectsCount: number;
+}
+
+export interface AttendanceOverviewSession {
+  id: string;
+  roomId: string;
+  title: string;
+  subject?: string;
+  startedAt: string;
+  attendeeCount: number;
+  studentCount: number;
+}
+
+export interface AttendanceOverview {
+  totalSessions: number;
+  totalCheckIns: number;
+  uniqueStudentsAttended: number;
+  averageAttendancePerSession: number;
+  recentSessions: AttendanceOverviewSession[];
+}
+
+export type WorkspaceActivityType =
+  | 'meeting'
+  | 'note'
+  | 'pdf'
+  | 'recording'
+  | 'code'
+  | 'job'
+  | 'attendance';
+
+export interface RecentActivityItem {
+  id: string;
+  type: WorkspaceActivityType;
+  title: string;
+  subtitle: string;
+  timestamp: string;
+  status?: string;
+  href: string;
+}
+
+export interface DashboardSummary {
+  googleIntegration: GoogleIntegration | null;
+  upcomingMeetings: MeetingSession[];
+  activeMeetings: MeetingSession[];
+  recentMeetings: MeetingSession[];
+  todaysClasses: MeetingSession[];
+  recentNotes: StructuredLectureNotes[];
+  savedPdfs: GeneratedPdfRecord[];
+  recentCodeProjects: CodeProject[];
+  recentRecordings: RecordingRecord[];
+  sharedDocuments: SharedDocument[];
+  recentJobs: BackgroundJob[];
+  stats: DashboardStats;
+  attendanceOverview: AttendanceOverview;
+  recentActivity: RecentActivityItem[];
 }
