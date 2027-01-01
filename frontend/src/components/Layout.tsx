@@ -312,7 +312,7 @@ export const Layout: React.FC = () => {
         </header>
 
         {/* Main scrollable page viewport */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-hidden">
           <Outlet />
         </main>
       </div>

@@ -1076,8 +1076,8 @@ export const CodeStudioPage: React.FC = () => {
 
   return (
     <div
-      className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 h-screen ${
-        isFullscreen ? 'fixed inset-0 z-50' : ''
+      className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 h-full ${
+        isFullscreen ? 'fixed inset-0 z-50 h-screen' : ''
       }`}
     >
       {/* Top IDE Toolbar */}
@@ -1428,6 +1428,12 @@ export const CodeStudioPage: React.FC = () => {
                 folding: true,
                 matchBrackets: 'always',
                 scrollBeyondLastLine: false,
+                scrollbar: {
+                  vertical: 'hidden',
+                  horizontal: 'auto',
+                  verticalScrollbarSize: 0,
+                  horizontalScrollbarSize: 0,
+                },
               }}
             />
           </div>

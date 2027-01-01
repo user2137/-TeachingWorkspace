@@ -952,7 +952,7 @@ export const WhiteboardPage: React.FC = () => {
   const currentSize = tool === 'eraser' ? eraserSize : lineWidth;
 
   return (
-    <div className="flex h-screen flex-col bg-slate-100 dark:bg-slate-950 select-none">
+    <div className="flex h-full flex-col bg-slate-100 dark:bg-slate-950 select-none">
       {/* Windows Paint Top Quick-Access Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5">
         <div className="flex items-center gap-2">
