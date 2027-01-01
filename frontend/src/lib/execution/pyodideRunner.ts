@@ -68,6 +68,22 @@ export async function loadPyodideRuntime(): Promise<any> {
   }
 }
 
+function formatPythonError(e: any): string {
+  const raw = e?.message || e?.toString() || String(e);
+  // Pyodide errors look like: "PythonError: Traceback (most recent call last):\n  File \"<exec>\", line N\n    code\n    ^\nErrorName: message"
+  const tracebackMatch = raw.match(/Traceback[\s\S]*?File "<exec>", line (\d+)\n(.*?)\n(\w*Error\w*)?:\s*([\s\S]*)$/);
+  if (tracebackMatch) {
+    const line = tracebackMatch[1];
+    const caret = tracebackMatch[2];
+    const errorType = tracebackMatch[3] || 'Error';
+    const message = tracebackMatch[4]?.trim() || '';
+    return `${errorType}: ${message}\n(line ${line})`;
+  }
+  // Fallback: just show the first non-empty line
+  const firstLine = raw.split('\n').find((l: string) => l.trim() && !l.includes('Traceback'));
+  return firstLine?.trim() || 'Python execution failed';
+}
+
 export async function runPython(code: string): Promise<PyodideResult> {
   const start = Date.now();
 
@@ -96,14 +112,7 @@ export async function runPython(code: string): Promise<PyodideResult> {
     try {
       result = await pyodide.runPythonAsync(code);
     } catch (e: any) {
-      error = e.message || String(e);
-      // Extract Python traceback if available
-      if (e.toString) {
-        const errStr = e.toString();
-        if (errStr.includes('Traceback')) {
-          error = errStr;
-        }
-      }
+      error = formatPythonError(e);
     }
 
     // Ensure stdout ends with newline if it has content

@@ -259,7 +259,7 @@ export interface CodeProject {
   language: SupportedLanguage;
   files: CodeFile[];
   activeFileName: string;
-  stdin: string;
+  stdin?: string;
   lastOutput?: string;
   lastError?: string;
   lastExecutionTimeMs?: number;
