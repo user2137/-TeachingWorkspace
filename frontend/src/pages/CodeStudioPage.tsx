@@ -1076,8 +1076,8 @@ export const CodeStudioPage: React.FC = () => {
 
   return (
     <div
-      className={`flex flex-col bg-slate-50 dark:bg-slate-950 ${
-        isFullscreen ? 'fixed inset-0 z-50 h-screen' : 'h-[calc(100vh-0px)]'
+      className={`flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 h-screen ${
+        isFullscreen ? 'fixed inset-0 z-50' : ''
       }`}
     >
       {/* Top IDE Toolbar */}
@@ -1269,7 +1269,7 @@ export const CodeStudioPage: React.FC = () => {
       {/* Main 3-Panel Body */}
       <div className="flex flex-1 overflow-hidden">
         {/* LEFT PANEL: File Explorer & Saved Programs */}
-        <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto">
+        <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="p-3 border-b border-slate-200 dark:border-slate-800">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
               Project Files
@@ -1353,7 +1353,7 @@ export const CodeStudioPage: React.FC = () => {
             </form>
           </div>
 
-          <div className="p-3 flex-1 overflow-y-auto">
+          <div className="p-3 flex-1 min-h-0 overflow-hidden">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
               <FolderOpen className="h-3.5 w-3.5" />
               Saved Programs
@@ -1562,7 +1562,7 @@ export const CodeStudioPage: React.FC = () => {
                 </div>
               )}
               {activeOutputTab === 'errors' && (
-                <div className="h-full w-full overflow-auto bg-white dark:bg-slate-900 p-3 font-mono text-xs text-rose-600 dark:text-rose-400">
+                <div className="h-full w-full bg-white dark:bg-slate-900 p-3 font-mono text-xs text-rose-600 dark:text-rose-400 overflow-hidden">
                   <pre className="whitespace-pre-wrap">
                     {errorText || '(No compilation or runtime errors)'}
                   </pre>
