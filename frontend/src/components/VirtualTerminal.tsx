@@ -207,7 +207,7 @@ export const VirtualTerminal: React.FC<VirtualTerminalProps> = ({
     >
       <div
         ref={scrollRef}
-        className="flex-1 min-h-0 overflow-auto p-2 space-y-1"
+        className="flex-1 min-h-0 overflow-hidden p-2 space-y-1"
         onScroll={handleScroll}
       >
 {[...lines, ...externalOutput, ...((externalLines || []).flatMap((t, i) =>
